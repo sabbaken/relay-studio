@@ -1,0 +1,116 @@
+name: Release backend
+
+on:
+  push:
+    branches: [master]
+
+permissions:
+  contents: write
+  packages: write
+
+concurrency:
+  group: backend-release
+  queue: max
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Check release and reserve Git tag
+        id: release
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const { version } = require('./apps/api/package.json');
+            if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version) || version.length > 128) {
+              throw new Error('Backend version must be a stable X.Y.Z Docker tag');
+            }
+            const tag = `backend-v${version}`;
+            const repo = context.repo;
+            try {
+              const { data: release } = await github.rest.repos.getReleaseByTag({ ...repo, tag });
+              if (release.draft) throw new Error(`Unexpected draft release for ${tag}`);
+              core.info(`${tag} was already released`);
+              return;
+            } catch (error) {
+              if (error.status !== 404) throw error;
+            }
+
+            try {
+              const { data } = await github.rest.git.getRef({ ...repo, ref: `tags/${tag}` });
+              if (data.object.type !== 'commit' || data.object.sha !== context.sha) {
+                throw new Error(`${tag} belongs to another commit. Rerun that commit or increase the backend version.`);
+              }
+            } catch (error) {
+              if (error.status !== 404) throw error;
+              await github.rest.git.createRef({ ...repo, ref: `refs/tags/${tag}`, sha: context.sha });
+            }
+
+            core.setOutput('tag', tag);
+            core.setOutput('version', version);
+            core.setOutput('image', `ghcr.io/${process.env.GITHUB_REPOSITORY.toLowerCase()}-backend`);
+
+      - name: Sign in to GHCR
+        if: steps.release.outputs.tag != ''
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Verify and publish the versioned image
+        if: steps.release.outputs.tag != ''
+        id: image
+        env:
+          IMAGE: ${{ steps.release.outputs.image }}
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          set -euo pipefail
+          ref="$IMAGE:$VERSION"
+          if ! docker pull "$ref" > pull.log 2>&1; then
+            cat pull.log
+            if ! grep -Eq 'manifest unknown|MANIFEST_UNKNOWN|: not found$' pull.log; then
+              exit 1
+            fi
+            docker build --pull --file apps/api/Dockerfile --tag "$ref" \
+              --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+              --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+              --label "org.opencontainers.image.version=$VERSION" .
+            .github/scripts/smoke-api.sh "$ref"
+            docker push "$ref"
+          elif [[ "$(docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$ref")" != "$GITHUB_SHA" ]]; then
+            echo "Image $ref already belongs to another commit" >&2
+            exit 1
+          fi
+          digest="$(docker buildx imagetools inspect "$ref" --format '{{json .Manifest}}' | jq -er .digest)"
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
+      - name: Create GitHub Release
+        if: steps.release.outputs.tag != ''
+        uses: actions/github-script@v9
+        env:
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+          VERSION: ${{ steps.release.outputs.version }}
+          IMAGE: ${{ steps.release.outputs.image }}
+          DIGEST: ${{ steps.image.outputs.digest }}
+        with:
+          script: |
+            const { RELEASE_TAG, VERSION, IMAGE, DIGEST } = process.env;
+            await github.rest.repos.createRelease({
+              ...context.repo,
+              tag_name: RELEASE_TAG,
+              target_commitish: context.sha,
+              name: `Backend ${VERSION}`,
+              make_latest: 'false',
+              body: [
+                `Commit: \`${context.sha}\``,
+                `Image: \`${IMAGE}:${VERSION}\``,
+                `Pinned image: \`${IMAGE}@${DIGEST}\``,
+              ].join('\n'),
+            });

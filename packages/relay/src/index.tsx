@@ -1,6 +1,6 @@
 import { useEffect, useRef, type Ref } from 'react';
 import { v4 as randomUUID } from 'uuid';
-import { bannerAspectRatios, type PublishedBanner } from '@relay/contracts';
+import { bannerAspectRatios, type PublishedBanner } from '../../contracts/src';
 import { clientIdKey, useBanner, type RelayBannerRequest, type TrackBannerEvent } from './use-banner';
 
 export interface RelayBannerProps extends RelayBannerRequest {

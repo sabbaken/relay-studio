@@ -10,7 +10,7 @@
   },
   "dependencies": {
     "@relay/contracts": "^0.1.0",
-    "@your-scope/relay": "^0.1.0",
+    "@sabbaken/relay": "^0.1.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "class-variance-authority": "^0.7.1"

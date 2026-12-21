@@ -1,28 +1,33 @@
 {
-  "name": "@your-scope/relay",
+  "name": "@sabbaken/relay",
   "version": "0.1.0",
-  "main": "dist/index.js",
-  "types": "dist/index.d.ts",
-  "react-native": "dist/index.native.js",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sabbaken/product-relay.git",
+    "directory": "packages/relay"
+  },
+  "main": "dist/relay/src/index.js",
+  "types": "dist/relay/src/index.d.ts",
+  "react-native": "dist/relay/src/index.native.js",
   "exports": {
     ".": {
       "react-native": {
-        "types": "./dist/index.native.d.ts",
-        "default": "./dist/index.native.js"
+        "types": "./dist/relay/src/index.native.d.ts",
+        "default": "./dist/relay/src/index.native.js"
       },
-      "types": "./dist/index.d.ts",
-      "default": "./dist/index.js"
+      "types": "./dist/relay/src/index.d.ts",
+      "default": "./dist/relay/src/index.js"
     },
     "./native": {
-      "types": "./dist/index.native.d.ts",
-      "default": "./dist/index.native.js"
+      "types": "./dist/relay/src/index.native.d.ts",
+      "default": "./dist/relay/src/index.native.js"
     }
   },
   "files": [
-    "dist"
+    "dist/contracts",
+    "dist/relay"
   ],
   "dependencies": {
-    "@relay/contracts": "^0.1.0",
     "uuid": "^11.1.1"
   },
   "peerDependencies": {
@@ -43,9 +48,14 @@
     }
   },
   "devDependencies": {
+    "@relay/contracts": "^0.1.0",
     "react-native": "~0.83.0",
     "@react-native-async-storage/async-storage": "^2.2.1",
     "react-native-get-random-values": "^1.11.0"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",

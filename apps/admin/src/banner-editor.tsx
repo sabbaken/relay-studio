@@ -1,7 +1,7 @@
 import { Button } from './components/ui/button';
 import { useRef, useState } from 'react';
 import { bannerFormats, bannerTemplates, supportedLocales, type BannerCopy, type BannerContent, type StudioAsset, type StudioBanner, type StudioDraft, type StudioProduct } from '@relay/contracts';
-import { BannerView } from '@your-scope/relay';
+import { BannerView } from '@sabbaken/relay';
 import { mediaUrl } from './api';
 
 export const templateNames = { 'color-logo': 'Color and logo', 'image-text': 'Image and text', 'image-only': 'Image only' };

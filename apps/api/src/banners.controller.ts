@@ -43,7 +43,7 @@ export class BannersController {
     const locales = [requestedLocale, requestedLocale.split('-')[0], published.sourceLocale] as SupportedLocale[];
     const selectedLocale = locales.find((candidate) => Object.hasOwn(published.translations, candidate)) ?? published.sourceLocale;
     const { sourceLocale, translations, imageId, logoId, ...design } = published;
-    const origin = `${request.protocol}://${request.get('host')}`;
+    const origin = process.env.RELAY_PUBLIC_ORIGIN?.replace(/\/$/, '') || `${request.protocol}://${request.get('host')}`;
     const mediaUrl = (id: string | null) => id ? `${origin}/media/${encodeURIComponent(id)}` : null;
     return {
       ...(deliveryId && { deliveryId }),

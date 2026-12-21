@@ -32,11 +32,11 @@ Module._load = function (name, ...args) {
 };
 let native;
 try {
-  native = require('@your-scope/relay/native');
+  native = require('@sabbaken/relay/native');
 } finally {
   Module._load = originalLoad;
 }
-const web = require('@your-scope/relay');
+const web = require('@sabbaken/relay');
 global.IS_REACT_ACT_ENVIRONMENT = true;
 
 async function renderBanner(Component, props, createNodeMock) {

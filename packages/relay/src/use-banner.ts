@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { BannerEvent, BannerFormat, BannerResponse, PublishedBanner } from '@relay/contracts';
+import type { BannerEvent, BannerFormat, BannerResponse, PublishedBanner } from '../../contracts/src';
 
 export const clientIdKey = 'relay.clientId';
 

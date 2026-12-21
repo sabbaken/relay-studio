@@ -6,6 +6,6 @@ import tailwindcss from '@tailwindcss/vite';
 export default defineConfig({
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   plugins: [react(), tailwindcss()],
-  optimizeDeps: { include: ['@relay/contracts', '@your-scope/relay'] },
+  optimizeDeps: { include: ['@relay/contracts', '@sabbaken/relay'] },
   build: { commonjsOptions: { include: [/node_modules/, /packages\/(relay|contracts)\/dist/] } },
 });

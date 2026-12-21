@@ -3,7 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useRef, type Ref } from 'react';
 import { v4 as randomUUID } from 'uuid';
 import { AppState, Image, Linking, Pressable, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
-import { bannerAspectRatios, type PublishedBanner } from '@relay/contracts';
+import { bannerAspectRatios, type PublishedBanner } from '../../contracts/src';
 import { clientIdKey, useBanner, type RelayBannerRequest, type TrackBannerEvent } from './use-banner';
 
 export interface RelayBannerProps extends RelayBannerRequest {
