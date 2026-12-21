@@ -2,8 +2,8 @@
   "$schema": "https://turbo.build/schema.json",
   "globalDependencies": ["tsconfig.base.json"],
   "tasks": {
-    "build": { "dependsOn": ["^build"], "outputs": ["dist/**"] },
+    "build": { "dependsOn": ["^build"], "outputs": ["dist/**"], "env": ["VITE_RELAY_API_URL"] },
     "check": { "dependsOn": ["^build"], "outputs": [] },
-    "dev": { "dependsOn": ["^build"], "cache": false, "persistent": true, "passThroughEnv": ["PORT", "HOST", "RELAY_DATA_DIR"] }
+    "dev": { "dependsOn": ["^build"], "cache": false, "persistent": true, "passThroughEnv": ["PORT", "HOST", "RELAY_DATA_DIR", "RELAY_STUDIO_PASSWORD", "VITE_RELAY_API_URL"] }
   }
 }

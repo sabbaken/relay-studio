@@ -1,11 +1,16 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { AssetsController } from './assets.controller';
 import { BannersController } from './banners.controller';
 import { databaseOptions } from './database';
-import { Banner } from './entities';
+import { Asset, Banner, Product } from './entities';
+import { StudioAuth, StudioGuard, StudioSessionController } from './studio-auth';
+import { StudioController } from './studio.controller';
+import { StudioWrites } from './studio-writes';
 
 @Module({
-  imports: [TypeOrmModule.forRootAsync({ useFactory: databaseOptions }), TypeOrmModule.forFeature([Banner])],
-  controllers: [BannersController],
+  imports: [TypeOrmModule.forRootAsync({ useFactory: databaseOptions }), TypeOrmModule.forFeature([Asset, Banner, Product])],
+  controllers: [BannersController, StudioController, StudioSessionController, AssetsController],
+  providers: [StudioAuth, StudioGuard, StudioWrites],
 })
 export class AppModule {}

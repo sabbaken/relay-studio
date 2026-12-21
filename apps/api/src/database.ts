@@ -1,8 +1,9 @@
 import { mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { DataSourceOptions } from 'typeorm';
-import { Banner, Product } from './entities';
+import { Asset, Banner, Product } from './entities';
 import { Initial1760000000000 } from './migrations/1760000000000-initial';
+import { Assets1760000001000 } from './migrations/1760000001000-assets';
 
 export const dataDir = resolve(process.env.RELAY_DATA_DIR ?? join(__dirname, '../.relay-data'));
 
@@ -11,8 +12,8 @@ export function databaseOptions(): DataSourceOptions {
   return {
     type: 'better-sqlite3',
     database: join(dataDir, 'relay.sqlite'),
-    entities: [Banner, Product],
-    migrations: [Initial1760000000000],
+    entities: [Asset, Banner, Product],
+    migrations: [Initial1760000000000, Assets1760000001000],
     migrationsRun: true,
     synchronize: false,
     enableWAL: true,

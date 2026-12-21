@@ -57,3 +57,26 @@ export interface PublishedBanner extends BannerDesign {
 export interface BannerResponse {
   banner: PublishedBanner | null;
 }
+
+export interface StudioProduct {
+  id: string;
+  name: string;
+  url: string;
+}
+
+export interface StudioAsset {
+  id: string;
+  name: string;
+  mimeType: string;
+}
+
+export interface StudioDraft {
+  targetProductId: string;
+  format: BannerFormat;
+  draft: BannerContent;
+}
+
+export interface StudioBanner extends StudioDraft {
+  id: string;
+  published: (BannerContent & { targetProductId: string; format: BannerFormat }) | null;
+}

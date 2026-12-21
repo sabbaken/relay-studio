@@ -40,3 +40,15 @@ export class Banner {
   @Column('text', { nullable: true })
   publishedTargetProductId!: string | null;
 }
+
+@Entity('assets')
+export class Asset {
+  @PrimaryColumn('text')
+  id!: string;
+
+  @Column('text')
+  name!: string;
+
+  @Column('text')
+  mimeType!: string;
+}
