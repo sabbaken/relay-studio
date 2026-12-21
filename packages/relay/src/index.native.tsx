@@ -1,9 +1,15 @@
-import { Image, Linking, Pressable, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import 'react-native-get-random-values';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useEffect, useRef, type Ref } from 'react';
+import { v4 as randomUUID } from 'uuid';
+import { AppState, Image, Linking, Pressable, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
 import { bannerAspectRatios, type PublishedBanner } from '@relay/contracts';
-import { useBanner, type RelayBannerRequest } from './use-banner';
+import { clientIdKey, useBanner, type RelayBannerRequest, type TrackBannerEvent } from './use-banner';
 
 export interface RelayBannerProps extends RelayBannerRequest {
   style?: StyleProp<ViewStyle>;
+  /** Pass the host's visibility when a placement is inside a clipped or obscured container. */
+  visible?: boolean;
 }
 
 export interface BannerViewProps {
@@ -12,6 +18,13 @@ export interface BannerViewProps {
 }
 
 export function BannerView({ banner, style }: BannerViewProps) {
+  return <BannerLink banner={banner} style={style} />;
+}
+
+function BannerLink({ banner, style, element, onClick }: BannerViewProps & {
+  element?: Ref<View>;
+  onClick?: () => void;
+}) {
   const strip = banner.format === 'strip';
   const square = banner.format === 'square';
   const onlyImage = banner.template === 'image-only';
@@ -20,9 +33,10 @@ export function BannerView({ banner, style }: BannerViewProps) {
 
   return (
     <Pressable
+      ref={element}
       accessibilityRole="link"
       accessibilityLabel={onlyImage ? banner.imageAlt : undefined}
-      onPress={() => { void Linking.openURL(banner.destinationUrl).catch(() => undefined); }}
+      onPress={() => { onClick?.(); void Linking.openURL(banner.destinationUrl).catch(() => undefined); }}
       style={[{
         width: '100%', aspectRatio: bannerAspectRatios[banner.format], overflow: 'hidden',
         alignItems: 'center', justifyContent: 'center', flexDirection: square ? 'column' : 'row',
@@ -53,7 +67,51 @@ export function BannerView({ banner, style }: BannerViewProps) {
   );
 }
 
-export function RelayBanner({ style, ...request }: RelayBannerProps) {
-  const banner = useBanner(request);
-  return banner ? <BannerView banner={banner} style={style} /> : null;
+let clientId: Promise<string> | undefined;
+
+function getClientId() {
+  clientId ??= (async () => {
+    const stored = await AsyncStorage.getItem(clientIdKey).catch(() => null);
+    if (stored) return stored;
+    const created = randomUUID();
+    await AsyncStorage.setItem(clientIdKey, created).catch(() => undefined);
+    return created;
+  })();
+  return clientId;
+}
+
+function TrackedBanner({ track, visible, ...props }: BannerViewProps & {
+  track: TrackBannerEvent;
+  visible: boolean;
+}) {
+  const element = useRef<View>(null);
+  const { width, height } = useWindowDimensions();
+  useEffect(() => {
+    if (!visible || !element.current) return;
+    let active = true;
+    const measure = () => {
+      if (AppState.currentState !== 'active') return;
+      element.current?.measureInWindow((left, top, measuredWidth, measuredHeight) => {
+        if (active && AppState.currentState === 'active' && measuredWidth > 0 && measuredHeight > 0 &&
+            left < width && top < height && left + measuredWidth > 0 && top + measuredHeight > 0) {
+          track('impression');
+          active = false;
+          clearInterval(timer);
+        }
+      });
+    };
+    // Parent scrolling can change window coordinates without a layout event.
+    const timer = setInterval(measure, 200);
+    measure();
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [height, track, visible, width]);
+  return <BannerLink {...props} element={element} onClick={() => track('click')} />;
+}
+
+export function RelayBanner({ style, visible = true, ...request }: RelayBannerProps) {
+  const delivery = useBanner(request, getClientId);
+  return delivery ? <TrackedBanner key={delivery.deliveryId} {...delivery} style={style} visible={visible} /> : null;
 }

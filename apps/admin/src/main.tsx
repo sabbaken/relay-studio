@@ -140,11 +140,13 @@ function Studio({ token, signedOut }: { token: string; signedOut: () => void }) 
             <Button variant="default" disabled={!products.length} onClick={() => setEditor({ key: 'new', banner: null })}>New banner</Button>
           </header>
           {banners.length ? <div className="panel table-wrap"><table>
-            <thead><tr><th>Banner</th><th>Format</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
+            <thead><tr><th>Banner</th><th>Format</th><th>Status</th><th>Impressions</th><th>Clicks</th><th><span className="sr-only">Actions</span></th></tr></thead>
             <tbody>{banners.map((banner) => <tr key={banner.id}>
               <td><strong>{banner.draft.translations[banner.draft.sourceLocale]?.title || products.find(({ id }) => id === banner.targetProductId)?.name || banner.targetProductId}</strong><small>{templateNames[banner.draft.template]}</small></td>
               <td className="capitalize">{banner.format}</td>
               <td><span className={banner.published ? 'status live' : 'status'}>{banner.published ? 'Published' : 'Draft'}</span></td>
+              <td>{banner.impressions.toLocaleString()}</td>
+              <td>{banner.clicks.toLocaleString()}</td>
               <td><Button onClick={() => setEditor({ key: banner.id, banner })}>Edit</Button></td>
             </tr>)}</tbody>
           </table></div> : <div className="panel empty">{products.length ? 'Create your first banner.' : <Button onClick={() => go('Products')}>Register your first product</Button>}</div>}

@@ -17,6 +17,8 @@ import { RelayBanner } from '@your-scope/relay';
 
 React Web accepts a `className` on the root link. React Native accepts `style` and selects the native entry through the `react-native` export condition. Use `@your-scope/relay/native` for setups that require an explicit native import. For native development, use an API address reachable from the simulator or device.
 
+Relay stores a randomly generated installation ID in browser local storage or React Native AsyncStorage. Native apps should install and link `@react-native-async-storage/async-storage` and `react-native-get-random-values` with their app's package manager and rebuild the native app. Pass the native `visible` prop when a parent container controls viewability, such as a clipped list or an obscured screen. Relay also checks the foreground state and viewport before recording an impression.
+
 `npm test` checks the real API against a temporary SQLite database and renders both component entry points with React's test renderer. The native test substitutes host components and records calls to `Linking`.
 
 ## Relay Studio

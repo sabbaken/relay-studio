@@ -6,17 +6,47 @@
   "react-native": "dist/index.native.js",
   "exports": {
     ".": {
-      "react-native": { "types": "./dist/index.native.d.ts", "default": "./dist/index.native.js" },
+      "react-native": {
+        "types": "./dist/index.native.d.ts",
+        "default": "./dist/index.native.js"
+      },
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
-    "./native": { "types": "./dist/index.native.d.ts", "default": "./dist/index.native.js" }
+    "./native": {
+      "types": "./dist/index.native.d.ts",
+      "default": "./dist/index.native.js"
+    }
   },
-  "files": ["dist"],
-  "dependencies": { "@relay/contracts": "^0.1.0" },
-  "peerDependencies": { "react": "^19.0.0", "react-native": ">=0.76" },
-  "peerDependenciesMeta": { "react-native": { "optional": true } },
-  "devDependencies": { "react-native": "~0.83.0" },
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@relay/contracts": "^0.1.0",
+    "uuid": "^11.1.1"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0",
+    "react-native": ">=0.76",
+    "@react-native-async-storage/async-storage": "^2.2.1",
+    "react-native-get-random-values": "^1.11.0"
+  },
+  "peerDependenciesMeta": {
+    "react-native": {
+      "optional": true
+    },
+    "@react-native-async-storage/async-storage": {
+      "optional": true
+    },
+    "react-native-get-random-values": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "react-native": "~0.83.0",
+    "@react-native-async-storage/async-storage": "^2.2.1",
+    "react-native-get-random-values": "^1.11.0"
+  },
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "check": "tsc -p tsconfig.json --noEmit"

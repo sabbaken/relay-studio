@@ -1,5 +1,7 @@
+import { useEffect, useRef, type Ref } from 'react';
+import { v4 as randomUUID } from 'uuid';
 import { bannerAspectRatios, type PublishedBanner } from '@relay/contracts';
-import { useBanner, type RelayBannerRequest } from './use-banner';
+import { clientIdKey, useBanner, type RelayBannerRequest, type TrackBannerEvent } from './use-banner';
 
 export interface RelayBannerProps extends RelayBannerRequest {
   className?: string;
@@ -11,6 +13,13 @@ export interface BannerViewProps {
 }
 
 export function BannerView({ banner, className }: BannerViewProps) {
+  return <BannerLink banner={banner} className={className} />;
+}
+
+function BannerLink({ banner, className, element, onClick }: BannerViewProps & {
+  element?: Ref<HTMLAnchorElement>;
+  onClick?: () => void;
+}) {
   const strip = banner.format === 'strip';
   const square = banner.format === 'square';
   const onlyImage = banner.template === 'image-only';
@@ -18,7 +27,7 @@ export function BannerView({ banner, className }: BannerViewProps) {
   if (onlyImage && !image) return null;
 
   return (
-    <a className={className} href={banner.destinationUrl} style={{
+    <a ref={element} onClick={onClick} className={className} href={banner.destinationUrl} style={{
       aspectRatio: bannerAspectRatios[banner.format], width: '100%', display: 'flex',
       alignItems: 'center', justifyContent: 'center', flexDirection: square ? 'column' : 'row',
       gap: onlyImage ? 0 : '0.5rem', padding: onlyImage ? 0 : strip ? '0 3%' : '4%',
@@ -48,7 +57,47 @@ export function BannerView({ banner, className }: BannerViewProps) {
   );
 }
 
+let clientId: string | undefined;
+
+async function getClientId() {
+  if (clientId) return clientId;
+  try {
+    clientId = globalThis.localStorage.getItem(clientIdKey) || randomUUID();
+    globalThis.localStorage.setItem(clientIdKey, clientId);
+  } catch {
+    clientId ??= randomUUID();
+  }
+  return clientId;
+}
+
+function TrackedBanner({ track, ...props }: BannerViewProps & { track: TrackBannerEvent }) {
+  const element = useRef<HTMLAnchorElement>(null);
+  useEffect(() => {
+    if (!element.current || typeof IntersectionObserver === 'undefined') return;
+    let inViewport = false;
+    const record = () => {
+      const anchor = element.current;
+      if (inViewport && anchor && document.visibilityState === 'visible' &&
+          getComputedStyle(anchor).visibility === 'visible') {
+        track('impression');
+        observer.disconnect();
+      }
+    };
+    const observer = new IntersectionObserver(([entry]) => {
+      inViewport = entry.isIntersecting && entry.intersectionRatio > 0;
+      record();
+    });
+    observer.observe(element.current);
+    document.addEventListener('visibilitychange', record);
+    return () => {
+      observer.disconnect();
+      document.removeEventListener('visibilitychange', record);
+    };
+  }, [track]);
+  return <BannerLink {...props} element={element} onClick={() => track('click')} />;
+}
+
 export function RelayBanner({ className, ...request }: RelayBannerProps) {
-  const banner = useBanner(request);
-  return banner ? <BannerView banner={banner} className={className} /> : null;
+  const delivery = useBanner(request, getClientId);
+  return delivery ? <TrackedBanner key={delivery.deliveryId} {...delivery} className={className} /> : null;
 }

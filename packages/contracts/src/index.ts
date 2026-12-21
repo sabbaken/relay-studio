@@ -56,7 +56,10 @@ export interface PublishedBanner extends BannerDesign {
 
 export interface BannerResponse {
   banner: PublishedBanner | null;
+  deliveryId?: string;
 }
+
+export type BannerEvent = 'impression' | 'click';
 
 export interface StudioProduct {
   id: string;
@@ -78,5 +81,7 @@ export interface StudioDraft {
 
 export interface StudioBanner extends StudioDraft {
   id: string;
+  impressions: number;
+  clicks: number;
   published: (BannerContent & { targetProductId: string; format: BannerFormat }) | null;
 }

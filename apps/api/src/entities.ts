@@ -34,6 +34,12 @@ export class Banner {
   @Column('simple-json', { nullable: true })
   published!: (BannerContent & { targetProductId: string; format: BannerFormat }) | null;
 
+  @Column('integer', { default: 0 })
+  impressions!: number;
+
+  @Column('integer', { default: 0 })
+  clicks!: number;
+
   @Column('text', { nullable: true })
   publishedFormat!: BannerFormat | null;
 

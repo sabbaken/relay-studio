@@ -146,7 +146,8 @@ export class StudioController {
         publishedFormat: publish ? format : existing?.publishedFormat ?? null,
         publishedTargetProductId: publish ? targetProductId : existing?.publishedTargetProductId ?? null,
       });
-      return repository.save(banner);
+      await repository.save(banner);
+      return repository.findOneByOrFail({ id: banner.id });
     }));
   }
 }

@@ -1,28 +1,41 @@
-import { BadRequestException, Controller, Get, Query, Req } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { Not, Repository } from 'typeorm';
+import { BadRequestException, Body, Controller, Get, Header, HttpCode, Post, Query, Req } from '@nestjs/common';
 import { bannerFormats, type BannerFormat, type BannerResponse, type SupportedLocale } from '@relay/contracts';
-import { Banner } from './entities';
+import { BannerDelivery } from './banner-delivery';
+
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function clientUuid(value: unknown) {
+  if (typeof value !== 'string' || !uuid.test(value)) throw new BadRequestException('A valid UUID is required');
+  return value.toLowerCase();
+}
 
 @Controller('v1/banners')
 export class BannersController {
-  constructor(@InjectRepository(Banner) private readonly banners: Repository<Banner>) {}
+  constructor(private readonly delivery: BannerDelivery) {}
+
+  @Post('events')
+  @HttpCode(204)
+  async event(@Body() body: { clientId?: unknown; deliveryId?: unknown; event?: unknown } | null) {
+    if (body?.event !== 'impression' && body?.event !== 'click') throw new BadRequestException('A valid banner event is required');
+    await this.delivery.record(clientUuid(body.clientId), clientUuid(body.deliveryId), body.event);
+  }
 
   @Get()
+  @Header('Cache-Control', 'no-store')
   async list(
     @Query('productId') productId: unknown,
     @Query('format') format: unknown,
     @Query('locale') locale: unknown,
+    @Query('clientId') clientId: unknown,
     @Req() request: { protocol: string; get(name: string): string | undefined },
   ): Promise<BannerResponse> {
     if (typeof productId !== 'string' || !productId.trim() || !bannerFormats.includes(format as BannerFormat)) {
       throw new BadRequestException('A productId and a valid format are required');
     }
 
-    const banner = await this.banners.findOne({
-      where: { publishedFormat: format as BannerFormat, publishedTargetProductId: Not(productId) },
-      order: { id: 'ASC' },
-    });
+    const { banner, deliveryId } = await this.delivery.select(
+      clientId === undefined ? null : clientUuid(clientId), productId, format as BannerFormat,
+    );
     const published = banner?.published;
     if (!banner || !published) return { banner: null };
 
@@ -33,6 +46,7 @@ export class BannersController {
     const origin = `${request.protocol}://${request.get('host')}`;
     const mediaUrl = (id: string | null) => id ? `${origin}/media/${encodeURIComponent(id)}` : null;
     return {
+      ...(deliveryId && { deliveryId }),
       banner: {
         ...design,
         id: banner.id,

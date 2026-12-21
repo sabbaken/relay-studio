@@ -1,4 +1,6 @@
 const assert = require('node:assert/strict');
+const { randomUUID } = require('node:crypto');
+const { DataSource } = require('typeorm');
 const { execFileSync } = require('node:child_process');
 const { mkdtempSync, rmSync } = require('node:fs');
 const Module = require('node:module');
@@ -12,11 +14,17 @@ const { NestFactory } = require('@nestjs/core');
 // Exercise the compiled native entry point on Node with host stand-ins.
 // A native device supplies the host components and Linking in an application.
 const openedUrls = [];
+const nativeStorage = new Map();
 const originalLoad = Module._load;
 Module._load = function (name, ...args) {
+  if (name === 'react-native-get-random-values') return {};
+  if (name === '@react-native-async-storage/async-storage') {
+    return { getItem: async (key) => nativeStorage.get(key), setItem: async (key, value) => nativeStorage.set(key, value) };
+  }
   if (name === 'react-native') {
     return {
       Image: 'Image', Pressable: 'Pressable', Text: 'Text', View: 'View',
+      AppState: { currentState: 'active' }, useWindowDimensions: () => ({ width: 400, height: 800 }),
       Linking: { openURL: async (url) => openedUrls.push(url) },
     };
   }
@@ -31,7 +39,7 @@ try {
 const web = require('@your-scope/relay');
 global.IS_REACT_ACT_ENVIRONMENT = true;
 
-async function renderBanner(Component, props) {
+async function renderBanner(Component, props, createNodeMock) {
   let renderer;
   // Wait for this component's real HTTP response before flushing its update.
   const fetch = global.fetch;
@@ -47,7 +55,7 @@ async function renderBanner(Component, props) {
     }
   };
   try {
-    await act(async () => { renderer = create(React.createElement(Component, props)); });
+    await act(async () => { renderer = create(React.createElement(Component, props), { createNodeMock }); });
     await act(async () => { await fetched; });
     return renderer;
   } finally {
@@ -76,20 +84,132 @@ test('seeded public banner, locale fallback and platform components', async (t) 
     assert.equal((await request('product-a', 'en', 'invalid')).status, 400);
     const props = { apiUrl, productId: 'product-a', locale: 'pl-PL', format: 'wide' };
     const url = 'https://example.com/product-b';
-    const webView = await renderBanner(web.RelayBanner, { ...props, className: 'home-banner' });
+    const browserStorage = new Map();
+    const browserDocument = { visibilityState: 'visible', addEventListener() {}, removeEventListener() {} };
+    Object.defineProperty(global, 'localStorage', {
+      configurable: true, value: {
+        getItem: (key) => browserStorage.get(key),
+        setItem: (key, value) => browserStorage.set(key, value),
+      },
+    });
+    let intersect;
+    global.document = browserDocument;
+    global.getComputedStyle = () => ({ visibility: 'visible' });
+    global.IntersectionObserver = class {
+      constructor(callback) { intersect = (ratio) => callback([{ isIntersecting: ratio > 0, intersectionRatio: ratio }]); }
+      observe() {}
+      disconnect() {}
+    };
+    const observed = [];
+    const realFetch = global.fetch;
+    global.fetch = (...args) => {
+      const result = realFetch(...args);
+      if (args[1]?.method === 'POST' && args[0].endsWith('/events')) {
+        observed.push({ body: JSON.parse(args[1].body), result });
+      }
+      return result;
+    };
+
+    const webView = await renderBanner(web.RelayBanner, { ...props, className: 'home-banner' }, () => ({}));
     assert.equal(webView.root.findByType('a').props.className, 'home-banner');
     assert.equal(webView.root.findByType('a').props.href, url);
     assert.match(JSON.stringify(webView.toJSON()), /Poznaj Product B/);
+    intersect(0);
+    browserDocument.visibilityState = 'hidden';
+    intersect(1);
+    assert.deepEqual(observed, []);
+    browserDocument.visibilityState = 'visible';
+    intersect(1);
+    intersect(1);
+    webView.root.findByType('a').props.onClick();
+    assert.deepEqual(observed.map(({ body }) => body.event), ['impression', 'click']);
+    assert.equal(observed[0].body.clientId, browserStorage.get('relay.clientId'));
+    assert.equal(observed[0].body.deliveryId, observed[1].body.deliveryId);
+    for (const { result } of observed) assert.equal((await result).status, 204);
+    observed.length = 0;
     await act(async () => webView.unmount());
 
+
     const style = { borderRadius: 12 };
-    const nativeView = await renderBanner(native.RelayBanner, { ...props, style });
+    let nativeTop = 850;
+    const nativeView = await renderBanner(native.RelayBanner, { ...props, style }, () => ({
+      measureInWindow: (callback) => callback(0, nativeTop, 300, 100),
+    }));
+    assert.deepEqual(observed, []);
+    nativeTop = 100;
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    assert.deepEqual(observed.map(({ body }) => body.event), ['impression']);
     const pressable = nativeView.root.findByType('Pressable');
     assert.equal(pressable.props.style[1], style);
     assert.match(JSON.stringify(nativeView.toJSON()), /Poznaj Product B/);
     pressable.props.onPress();
     assert.deepEqual(openedUrls, [url]);
+    assert.deepEqual(observed.map(({ body }) => body.event), ['impression', 'click']);
+    assert.equal(observed[0].body.clientId, nativeStorage.get('relay.clientId'));
+    for (const { result } of observed) assert.equal((await result).status, 204);
+    global.fetch = realFetch;
     await act(async () => nativeView.unmount());
+
+    assert.match(nativeStorage.get('relay.clientId'), /^[0-9a-f-]{36}$/);
+
+    const data = app.get(DataSource);
+    const { BannerDelivery, historyCutoff } = require('../apps/api/dist/banner-delivery');
+    const original = await data.getRepository('Banner').findOneByOrFail({});
+    await data.getRepository('Banner').insert({ ...original, id: 'second-banner' });
+    const clientId = randomUUID();
+    const unknownClientId = randomUUID();
+    const getDelivery = async () => {
+      const response = await fetch(apiUrl + '/v1/banners?' + new URLSearchParams({
+        productId: 'product-a', locale: 'en', format: 'wide', clientId,
+      }));
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get('cache-control'), 'no-store');
+      return response.json();
+    };
+    const send = async (deliveryId, event, owner = clientId) => {
+      const response = await fetch(apiUrl + '/v1/banners/events', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ clientId: owner, deliveryId, event }),
+      });
+      assert.equal(response.status, 204);
+    };
+    const counts = (id) => data.getRepository('Banner').findOneByOrFail({ id });
+    const first = await getDelivery();
+    const before = await counts(first.banner.id);
+    assert.deepEqual(await data.query('SELECT * FROM banner_history WHERE clientId = ?', [clientId]), []);
+    await send(first.deliveryId, 'impression', unknownClientId);
+    assert.equal((await counts(first.banner.id)).impressions, before.impressions);
+    await Promise.all([send(first.deliveryId, 'impression'), send(first.deliveryId, 'impression')]);
+    await Promise.all([send(first.deliveryId, 'click'), send(first.deliveryId, 'click')]);
+    const second = await getDelivery();
+    assert.notEqual(second.banner.id, first.banner.id);
+    assert.notEqual(second.deliveryId, first.deliveryId);
+    await send(second.deliveryId, 'impression');
+    await send(second.deliveryId, 'impression');
+    const tied = await getDelivery();
+    assert.ok([first.banner.id, second.banner.id].includes(tied.banner.id));
+    await send(tied.deliveryId, 'impression');
+    assert.notEqual((await getDelivery()).banner.id, tied.banner.id);
+    const after = await counts(first.banner.id);
+    assert.equal(after.impressions, before.impressions + (first.banner.id === tied.banner.id ? 2 : 1));
+    assert.equal(after.clicks, before.clicks + 1);
+
+    const cleanupDate = new Date('2026-05-31T12:15:00Z');
+    const cutoff = historyCutoff(cleanupDate);
+    assert.equal(new Date(cutoff).toISOString(), '2026-02-28T12:15:00.000Z');
+    await data.query('UPDATE banner_clients SET lastUsedAt = ? WHERE id = ?', [cutoff, clientId]);
+    await app.get(BannerDelivery).cleanup(cleanupDate);
+    assert.equal((await data.query('SELECT id FROM banner_clients WHERE id = ?', [clientId])).length, 1);
+    await data.query('UPDATE banner_clients SET lastUsedAt = ? WHERE id = ?', [cutoff - 1, clientId]);
+    await app.get(BannerDelivery).cleanup(cleanupDate);
+    for (const table of ['banner_history', 'banner_deliveries']) {
+      assert.deepEqual(await data.query(`SELECT * FROM ${table} WHERE clientId = ?`, [clientId]), []);
+    }
+    await send(first.deliveryId, 'impression');
+    assert.deepEqual(await counts(first.banner.id), after);
+    await getDelivery();
+    assert.equal((await data.query('SELECT id FROM banner_clients WHERE id = ?', [clientId])).length, 1);
+    assert.deepEqual(await data.query('SELECT * FROM banner_history WHERE clientId = ?', [clientId]), []);
 
     for (const { RelayBanner } of [web, native]) {
       const excluded = await renderBanner(RelayBanner, { ...props, productId: 'product-b' });
