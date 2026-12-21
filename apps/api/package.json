@@ -1,0 +1,23 @@
+{
+  "name": "@relay/api",
+  "version": "0.1.0",
+  "private": true,
+  "dependencies": {
+    "@nestjs/common": "^11.0.0",
+    "@nestjs/core": "^11.0.0",
+    "@nestjs/platform-express": "^11.0.0",
+    "@nestjs/typeorm": "^11.0.0",
+    "@relay/contracts": "^0.1.0",
+    "better-sqlite3": "^12.0.0",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.0",
+    "typeorm": "~0.3.28"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "check": "tsc -p tsconfig.json --noEmit",
+    "dev": "npm run build && node --watch dist/main.js",
+    "start": "node dist/main.js",
+    "seed": "npm run build && node dist/seed.js"
+  }
+}

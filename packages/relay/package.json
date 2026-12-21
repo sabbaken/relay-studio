@@ -1,0 +1,24 @@
+{
+  "name": "@your-scope/relay",
+  "version": "0.1.0",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "react-native": "dist/index.native.js",
+  "exports": {
+    ".": {
+      "react-native": { "types": "./dist/index.native.d.ts", "default": "./dist/index.native.js" },
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./native": { "types": "./dist/index.native.d.ts", "default": "./dist/index.native.js" }
+  },
+  "files": ["dist"],
+  "dependencies": { "@relay/contracts": "^0.1.0" },
+  "peerDependencies": { "react": "^19.0.0", "react-native": ">=0.76" },
+  "peerDependenciesMeta": { "react-native": { "optional": true } },
+  "devDependencies": { "react-native": "~0.83.0" },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "check": "tsc -p tsconfig.json --noEmit"
+  }
+}
