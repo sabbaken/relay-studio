@@ -26,19 +26,25 @@ interface Props {
   products: StudioProduct[];
   assets: StudioAsset[];
   upload: (file: File) => Promise<StudioAsset>;
-  save: (value: StudioDraft, publish: boolean) => Promise<void>;
+  save: (value: StudioDraft, publish: boolean) => Promise<StudioBanner>;
+  translate: (id: string, locale?: BannerContent['sourceLocale']) => Promise<StudioBanner>;
   back: () => void;
 }
 
-export function BannerEditor({ banner, products, assets, upload, save, back }: Props) {
+export function BannerEditor({ banner, products, assets, upload, save, translate, back }: Props) {
   const [value, setValue] = useState<StudioDraft>(() => banner ?? newDraft(products[0]));
   const picker = useRef<HTMLDialogElement>(null);
   const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [selectedLocale, setSelectedLocale] = useState<BannerContent['sourceLocale'] | null>(null);
   const { draft, format, targetProductId } = value;
-  const copy = draft.translations[draft.sourceLocale] ?? emptyCopy;
+  const locale = selectedLocale ?? draft.sourceLocale;
+  const sourceCopy = draft.translations[draft.sourceLocale];
+  const localizedCopy = draft.translations[locale];
+  const copy = localizedCopy ?? emptyCopy;
+  const canTranslate = !!(targetProductId && sourceCopy?.title.trim() && sourceCopy.buttonText.trim());
   const onlyImage = draft.template === 'image-only';
   const slot = draft.template === 'color-logo' ? 'logoId' : 'imageId';
   const image = assets.find(({ id }) => id === draft[slot]);
@@ -49,7 +55,7 @@ export function BannerEditor({ banner, products, assets, upload, save, back }: P
   }
 
   function changeCopy(field: keyof BannerCopy, text: string) {
-    update({ translations: { ...draft.translations, [draft.sourceLocale]: { ...copy, [field]: text } } });
+    update({ translations: { ...draft.translations, [locale]: { ...copy, [field]: text } } });
   }
 
   function selectProduct(id: string) {
@@ -80,8 +86,23 @@ export function BannerEditor({ banner, products, assets, upload, save, back }: P
 
   async function commit(publish: boolean) {
     await perform(async () => {
-      await save(value, publish);
+      setValue(await save(value, publish));
       setNotice(publish ? 'Banner published' : 'Draft saved');
+    });
+  }
+
+  async function generate(target?: BannerContent['sourceLocale']) {
+    await perform(async () => {
+      setNotice('Generating translations…');
+      try {
+        const saved = await save(value, false);
+        setValue(saved);
+        setValue(await translate(saved.id, target));
+        setNotice(target ? 'Translation regenerated' : 'Translations generated');
+      } catch (reason) {
+        setNotice('');
+        throw reason;
+      }
     });
   }
 
@@ -96,7 +117,7 @@ export function BannerEditor({ banner, products, assets, upload, save, back }: P
     </header>
     {error && <p className="error" role="alert">{error}</p>}
     {notice && <p className="notice" role="status">{notice}</p>}
-    <div className="editor-grid">
+    <div className="editor-grid" inert={busy}>
       <div className="editor-fields">
         <section className="panel fields">
           <h2>Placement</h2>
@@ -139,9 +160,26 @@ export function BannerEditor({ banner, products, assets, upload, save, back }: P
         </section>
         {!onlyImage && <section className="panel fields">
           <h2>Copy</h2>
-          <label>Source language<select value={draft.sourceLocale} onChange={(event) => update({ sourceLocale: event.target.value as BannerContent['sourceLocale'] })}>
+          <label>Source language<select value={draft.sourceLocale} onChange={(event) => {
+            update({ sourceLocale: event.target.value as BannerContent['sourceLocale'] });
+            setSelectedLocale(null);
+          }}>
             {supportedLocales.map(({ code, name }) => <option key={code} value={code}>{name}</option>)}
           </select></label>
+          <label>Editing and preview language<select value={locale} onChange={(event) => {
+            setSelectedLocale(event.target.value as BannerContent['sourceLocale']);
+            setNotice('');
+          }}>
+            {supportedLocales.map(({ code, name }) => <option key={code} value={code}>
+              {name}{code === draft.sourceLocale ? ' (source)' : ''}
+            </option>)}
+          </select></label>
+          <div className="actions">
+            <Button disabled={!canTranslate} onClick={() => void generate()}>Generate translations</Button>
+            {locale !== draft.sourceLocale && <Button disabled={!canTranslate} onClick={() => void generate(locale)}>
+              {localizedCopy ? 'Regenerate this translation' : 'Generate this translation'}
+            </Button>}
+          </div>
           <label>Headline<input maxLength={100} value={copy.title} onChange={(event) => changeCopy('title', event.target.value)} /></label>
           <label>Description<textarea maxLength={240} value={copy.description} onChange={(event) => changeCopy('description', event.target.value)} /></label>
           <label>Button text<input maxLength={45} value={copy.buttonText} onChange={(event) => changeCopy('buttonText', event.target.value)} /></label>
@@ -158,9 +196,11 @@ export function BannerEditor({ banner, products, assets, upload, save, back }: P
         <div className={`preview-area preview-${format}`} onClick={(event) => {
           if ((event.target as Element).closest('a')) event.preventDefault();
         }}>
-          {onlyImage && !draft.imageId ? <div className="placeholder">Choose an image to preview the banner</div> :
+          {!onlyImage && !localizedCopy && locale !== draft.sourceLocale ?
+            <div className="placeholder">Generate or enter a translation to preview this language</div> :
+            onlyImage && !draft.imageId ? <div className="placeholder">Choose an image to preview the banner</div> :
             <BannerView banner={{
-              ...draft, id: banner?.id ?? 'preview', format, targetProductId, locale: draft.sourceLocale,
+              ...draft, id: banner?.id ?? 'preview', format, targetProductId, locale: onlyImage ? draft.sourceLocale : locale,
               copy: onlyImage ? null : copy, imageUrl: draft.imageId ? mediaUrl(draft.imageId) : null,
               logoUrl: draft.logoId ? mediaUrl(draft.logoId) : null,
             }} />}

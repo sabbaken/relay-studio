@@ -109,7 +109,15 @@ function Studio({ token, signedOut }: { token: string; signedOut: () => void }) 
     const path = id ? `banners/${encodeURIComponent(id)}` : 'banners';
     const result = await api<StudioBanner>(publish ? `${path}/publish` : path, publish || !id ? 'POST' : 'PUT', value);
     setBanners((current) => id ? current.map((item) => item.id === id ? result : item) : [...current, result]);
-    setEditor((current) => current && { ...current, banner: result });
+    setEditor((current) => current?.key === editor?.key && current ? { ...current, banner: result } : current);
+    return result;
+  }
+
+  async function translateBanner(id: string, locale?: StudioDraft['draft']['sourceLocale']) {
+    const result = await api<StudioBanner>(`banners/${encodeURIComponent(id)}/translations`, 'POST', { locale });
+    setBanners((current) => current.map((item) => item.id === id ? result : item));
+    setEditor((current) => current?.banner?.id === id ? { ...current, banner: result } : current);
+    return result;
   }
 
   return <div className="studio">
@@ -126,7 +134,7 @@ function Studio({ token, signedOut }: { token: string; signedOut: () => void }) 
     <main className="workspace">
       {error && <p className="error" role="alert">{error}</p>}
       {loading ? <p role="status">Loading Studio…</p> : <>
-        {editor && <BannerEditor key={editor.key} banner={editor.banner} products={products} assets={assets} upload={upload} save={saveBanner} back={() => go('Banners')} />}
+        {editor && <BannerEditor key={editor.key} banner={editor.banner} products={products} assets={assets} upload={upload} save={saveBanner} translate={translateBanner} back={() => go('Banners')} />}
         {!editor && page === 'Banners' && <>
           <header className="page-heading"><div><h1>Banners</h1><p>Manage creative across your products.</p></div>
             <Button variant="default" disabled={!products.length} onClick={() => setEditor({ key: 'new', banner: null })}>New banner</Button>

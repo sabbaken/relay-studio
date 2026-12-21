@@ -5,6 +5,8 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { randomUUID } from 'node:crypto';
+import { supportedLocales } from '@relay/contracts';
+import { BannerTranslator } from './banner-translator';
 import { Banner, Product, Asset } from './entities';
 import { StudioWrites } from './studio-writes';
 import { StudioGuard } from './studio-auth';
@@ -17,6 +19,7 @@ export class StudioController {
     @InjectRepository(Banner) private readonly banners: Repository<Banner>,
     @InjectRepository(Product) private readonly products: Repository<Product>,
     private readonly writes: StudioWrites,
+    private readonly translator: BannerTranslator,
   ) {}
 
   @Get('products')
@@ -74,6 +77,33 @@ export class StudioController {
   @Put('banners/:id')
   updateBanner(@Param('id') id: string, @Body() body: unknown) {
     return this.saveBanner(id, body, false);
+  }
+
+  @Post('banners/:id/translations')
+  @HttpCode(200)
+  async generateTranslations(@Param('id') id: string, @Body() body: unknown) {
+    const { locale } = record(body);
+    const banner = await this.banners.findOneBy({ id });
+    if (!banner) throw new NotFoundException('Banner not found');
+    const { draft } = banner;
+    if (draft.template === 'image-only') throw new BadRequestException('Image-only banners do not use translations');
+    const targets = supportedLocales.filter(({ code }) => code !== draft.sourceLocale && (locale === undefined || code === locale))
+      .map(({ code }) => code);
+    if (!targets.length) throw new BadRequestException('Choose a supported translation language other than the source language');
+    const copy = draft.translations[draft.sourceLocale];
+    if (!copy?.title || !copy.buttonText) throw new BadRequestException('Enter a headline and button text in the source language');
+
+    const translations = await this.translator.translate(copy, draft.sourceLocale, targets);
+    return this.writes.run(async () => {
+      const latest = await this.banners.findOneBy({ id });
+      if (!latest) throw new NotFoundException('Banner not found');
+      if (JSON.stringify(latest.draft) !== JSON.stringify(draft)) {
+        throw new ConflictException('The draft changed during translation. Try again with the latest draft.');
+      }
+      latest.draft.translations = { ...latest.draft.translations, ...translations };
+      await this.banners.update(id, { draft: latest.draft });
+      return latest;
+    });
   }
 
   @Post('banners/publish')

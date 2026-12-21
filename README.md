@@ -24,3 +24,5 @@ React Web accepts a `className` on the root link. React Native accepts `style` a
 Set `RELAY_STUDIO_PASSWORD` to a strong password before running `npm run dev`, then sign in at `http://localhost:5173`. Studio sessions expire after eight hours or when the API restarts. Set `VITE_RELAY_API_URL` when Studio and the API run on different addresses.
 
 Studio saves uploaded PNG, JPEG, WebP and GIF images up to 10 MB in the `media` subdirectory of `RELAY_DATA_DIR`. Keep that directory and the SQLite database on the same persistent volume. Asset URLs serve uploaded files directly to product clients. Saving a draft leaves the public snapshot available until the next publication.
+
+Set `AI_GATEWAY_API_KEY` on the API server to enable translations. Vercel deployments can use `VERCEL_OIDC_TOKEN`. Set `RELAY_TRANSLATION_MODEL` to override the default Gateway model, `openai/gpt-5.4-mini`. Generate translations saves the draft and replaces its non-source language copy. Select a language to edit and preview its copy or regenerate that language individually. Publish to make the localized copy public.

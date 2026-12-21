@@ -6,11 +6,12 @@ import { databaseOptions } from './database';
 import { Asset, Banner, Product } from './entities';
 import { StudioAuth, StudioGuard, StudioSessionController } from './studio-auth';
 import { StudioController } from './studio.controller';
+import { BannerTranslator } from './banner-translator';
 import { StudioWrites } from './studio-writes';
 
 @Module({
   imports: [TypeOrmModule.forRootAsync({ useFactory: databaseOptions }), TypeOrmModule.forFeature([Asset, Banner, Product])],
   controllers: [BannersController, StudioController, StudioSessionController, AssetsController],
-  providers: [StudioAuth, StudioGuard, StudioWrites],
+  providers: [StudioAuth, StudioGuard, StudioWrites, BannerTranslator],
 })
 export class AppModule {}
