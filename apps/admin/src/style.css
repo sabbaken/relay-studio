@@ -51,8 +51,7 @@
 .panel { @apply rounded-xl border bg-card text-card-foreground shadow-sm; }
 .url { overflow-wrap: anywhere; white-space: normal; }
 .actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.error, .notice { padding: 10px 12px; border-radius: 6px; margin-bottom: 15px; }
-.error { background: #feecec; color: #962929; }
+.notice { padding: 10px 12px; border-radius: 6px; margin-bottom: 15px; }
 .notice { @apply bg-muted text-foreground; }
 .login { min-height: 100dvh; display: grid; place-items: center; padding: 24px; }
 .login .panel { width: min(100%, 390px); padding: 24px; }
@@ -88,7 +87,7 @@ input[type=color] { padding: 3px 5px; }
 .design-editor > header { flex: none; background: var(--background); }
 .studio-header-center { display: flex; justify-content: center; min-width: 0; }
 .design-feedback { padding: 8px 16px; border-bottom: 1px solid var(--border); }
-.design-feedback :is(.notice, .error) { margin: 0; padding-block: 6px; overflow-wrap: anywhere; }
+.design-feedback .notice { margin: 0; padding-block: 6px; overflow-wrap: anywhere; }
 .canvas-editor {
   display: grid;
   grid-template-columns: minmax(170px, 220px) minmax(0, 1fr) minmax(235px, 280px);

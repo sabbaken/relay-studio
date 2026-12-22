@@ -10,6 +10,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { bannerFormats, bannerSizes, layerText, localizeLayers, supportedLocales, type BannerContent, type StudioAsset, type StudioBanner, type StudioDraft, type StudioProduct, type SupportedLocale } from '@relay/contracts';
 import { BannerView } from '@sabbaken/relay';
 import { mediaUrl } from './api';
+import toast from 'react-hot-toast';
 
 function sizeLabel(format: StudioDraft['format']) {
   const { width, height } = bannerSizes[format];
@@ -87,7 +88,6 @@ export function BannerEditor({ banner, products, assets, upload, save, translate
   }
 
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [selectedLocale, setSelectedLocale] = useState<BannerContent['sourceLocale'] | null>(null);
   const { draft, format, targetProductId } = value;
@@ -166,11 +166,10 @@ export function BannerEditor({ banner, products, assets, upload, save, translate
 
   async function perform(action: () => Promise<void>) {
     setBusy(true);
-    setError('');
     try {
       await action();
     } catch (reason) {
-      setError((reason as Error).message);
+      toast.error(reason instanceof Error ? reason.message : 'Something went wrong.');
     } finally {
       setBusy(false);
     }
@@ -226,10 +225,7 @@ export function BannerEditor({ banner, products, assets, upload, save, translate
     <Button size="sm" variant="outline" disabled={busy || !targetProductId} onClick={() => void commit(false)}>Save draft</Button>
     <Button size="sm" disabled={busy || !targetProductId} onClick={() => void commit(true)}>Publish</Button>
   </>;
-  const status = <>
-    {error && <p className="error" role="alert">{error}</p>}
-    {notice && <p className="notice" role="status">{notice}</p>}
-  </>;
+  const status = notice && <p className="notice" role="status">{notice}</p>;
   const title = banner ? 'Edit banner' : 'New banner';
   const settings = <>
     {placement}
@@ -314,7 +310,7 @@ export function BannerEditor({ banner, products, assets, upload, save, translate
         active={canvasOpen} disabled={busy} onChange={(layers, backgroundColor) => update({ layers, backgroundColor })}
         renderHeader={(tools) => <StudioHeader title="Canvas" parent={{ title, onClick: () => setCanvasOpen(false) }}
           sidebar={false} center={tools}>{saveActions}</StudioHeader>}
-        feedback={(error || notice) && <div className="design-feedback">{status}</div>}
+        feedback={notice && <div className="design-feedback">{status}</div>}
         upload={(file, complete) => { void perform(async () => complete(await upload(file))); }} />
     </div>
   </>;

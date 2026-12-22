@@ -9,6 +9,7 @@ import { DeleteIconAction, EditableTableRow, EmptyState, StudioHeader, StudioSel
 import { Button } from './components/ui/button';
 import { useEffect, useRef, useState, type DragEvent, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
+import toast, { Toaster } from 'react-hot-toast';
 import { createBrowserRouter, Link, Navigate, matchRoutes, RouterProvider, useBlocker, useLocation, useNavigate, type Location } from 'react-router';
 import type { StudioAsset, StudioBanner, StudioDraft, StudioProduct } from '@relay/contracts';
 import { ApiError, mediaUrl, request } from './api';
@@ -57,18 +58,16 @@ const savedDraftKey = (key: string) => `relay-studio-saved-draft:${key}`;
 
 function Login({ signedIn }: { signedIn: (token: string) => void }) {
   const [password, setPassword] = useState('');
-  const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     setBusy(true);
-    setError('');
     try {
       const session = await request<{ token: string }>('session', '', 'POST', { password });
       signedIn(session.token);
     } catch (reason) {
-      setError((reason as Error).message);
+      toast.error(reason instanceof Error ? reason.message : 'Something went wrong.');
     } finally {
       setBusy(false);
     }
@@ -79,7 +78,6 @@ function Login({ signedIn }: { signedIn: (token: string) => void }) {
       <Brand />
       <h1>Sign in</h1>
       <label>Studio password<Input type="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} /></label>
-      {error && <p className="error" role="alert">{error}</p>}
       <Button variant="default" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</Button>
     </form>
   </main>;
@@ -162,10 +160,9 @@ function Studio({ token, signedOut }: { token: string; signedOut: () => void }) 
   const [assets, setAssets] = useState<StudioAsset[]>([]);
   const [assetEditor, setAssetEditor] = useState<{ asset: StudioAsset; mode: 'edit' | 'replace' } | null>(null);
   const [productForm, setProductForm] = useState<{ product: StudioProduct; existing: boolean } | null>(null);
-  const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState('');
+  const [loadFailed, setLoadFailed] = useState(false);
   const [draggingImage, setDraggingImage] = useState(false);
   const imageUpload = useRef<HTMLInputElement>(null);
 
@@ -185,20 +182,37 @@ function Studio({ token, signedOut }: { token: string; signedOut: () => void }) 
     setProducts(nextProducts);
     setBanners(nextBanners);
     setAssets(nextAssets);
-    setLoadError('');
+    setLoadFailed(false);
+  }
+
+  async function loadStudio() {
+    setLoading(true);
+    try {
+      await refresh();
+    } catch (reason) {
+      setLoadFailed(true);
+      toast.error(reason instanceof Error ? reason.message : 'Could not load Studio.');
+    } finally {
+      setLoading(false);
+    }
   }
 
   useEffect(() => {
-    void refresh().catch((reason: Error) => setLoadError(reason.message)).finally(() => setLoading(false));
+    void loadStudio();
   }, [token]);
+
+  const banner = banners.find(({ id }) => id === bannerId) ?? null;
+  const missingBanner = !loading && !loadFailed && !!bannerId && !banner;
+  useEffect(() => {
+    if (missingBanner) toast.error('Banner not found.', { id: `missing-banner:${bannerId}` });
+  }, [missingBanner, bannerId]);
 
   async function action(run: () => Promise<void>) {
     setBusy(true);
-    setError('');
     try {
       await run();
     } catch (reason) {
-      setError((reason as Error).message);
+      toast.error(reason instanceof Error ? reason.message : 'Something went wrong.');
     } finally {
       setBusy(false);
     }
@@ -207,7 +221,6 @@ function Studio({ token, signedOut }: { token: string; signedOut: () => void }) 
   useEffect(() => {
     setProductForm(null);
     setAssetEditor(null);
-    setError('');
     setDraggingImage(false);
   }, [location.pathname]);
 
@@ -232,13 +245,11 @@ function Studio({ token, signedOut }: { token: string; signedOut: () => void }) 
 
   function openAsset(asset: StudioAsset, mode: 'edit' | 'replace' = 'edit') {
     if (busy) return;
-    setError('');
     setAssetEditor({ asset, mode });
   }
 
   function openProduct(product: StudioProduct, existing: boolean) {
     if (busy) return;
-    setError('');
     setProductForm({ product, existing });
   }
 
@@ -307,7 +318,6 @@ function Studio({ token, signedOut }: { token: string; signedOut: () => void }) 
   }} />;
 
   if (match.route.editor) {
-    const banner = banners.find(({ id }) => id === bannerId) ?? null;
     function back() {
       if (editorState?.fromBannerList) void navigate(-1);
       else void navigate(pages.Banners.path, { replace: true });
@@ -343,8 +353,7 @@ function Studio({ token, signedOut }: { token: string; signedOut: () => void }) 
       {!canvasOpen && sidebar}
       <SidebarInset className="min-w-0">
         {loading ? <p role="status">Loading Studio…</p> :
-          loadError || (bannerId && !banner) ? <div className="workspace">
-            <p role="alert">{loadError || 'Banner not found.'}</p>
+          loadFailed || missingBanner ? <div className="workspace">
             <Button variant="outline" onClick={back}>Back to banners</Button>
           </div> :
           <BannerEditor key={editorKey} banner={banner} products={products} assets={assets}
@@ -357,7 +366,7 @@ function Studio({ token, signedOut }: { token: string; signedOut: () => void }) 
   return <SidebarProvider
     onDragOver={page === 'Images' ? (event) => {
       if (!handleFileDrag(event)) return;
-      const allowed = !busy && !loading;
+      const allowed = !busy && !loading && !loadFailed;
       event.dataTransfer.dropEffect = allowed ? 'copy' : 'none';
       setDraggingImage(allowed);
     } : undefined}
@@ -367,10 +376,10 @@ function Studio({ token, signedOut }: { token: string; signedOut: () => void }) 
     } : undefined}
     onDrop={page === 'Images' ? (event) => {
       setDraggingImage(false);
-      if (!handleFileDrag(event) || busy || loading) return;
+      if (!handleFileDrag(event) || busy || loading || loadFailed) return;
       const { files } = event.dataTransfer;
       if (files.length === 1) uploadImage(files[0]);
-      else if (files.length > 1) setError('Drop one image at a time.');
+      else if (files.length > 1) toast.error('Drop one image at a time.');
     } : undefined}>
     {sidebar}
     {page === 'Images' && draggingImage && <div className="pointer-events-none fixed inset-0 z-40 grid place-items-center bg-background/85">
@@ -381,13 +390,13 @@ function Studio({ token, signedOut }: { token: string; signedOut: () => void }) 
     </div>}
     <SidebarInset className="min-w-0">
         <StudioHeader title={page}>
-          {!loading && page === 'Banners' && <Button size="sm" disabled={!products.length} onClick={() => void navigate(newBannerPath, { state: { fromBannerList: true } })}>
+          {!loading && !loadFailed && page === 'Banners' && <Button size="sm" disabled={!products.length} onClick={() => void navigate(newBannerPath, { state: { fromBannerList: true } })}>
             <Plus />New banner
           </Button>}
-          {!loading && page === 'Products' && <Button size="sm" disabled={busy} onClick={() => openProduct(blankProduct, false)}>
+          {!loading && !loadFailed && page === 'Products' && <Button size="sm" disabled={busy} onClick={() => openProduct(blankProduct, false)}>
             <Plus />New product
           </Button>}
-          {!loading && page === 'Images' && <>
+          {!loading && !loadFailed && page === 'Images' && <>
             <Button size="sm" disabled={busy} onClick={() => imageUpload.current?.click()}><Upload />Upload image</Button>
             <input ref={imageUpload} type="file" hidden disabled={busy} accept={acceptedImages} onChange={(event) => {
               const file = event.currentTarget.files?.[0];
@@ -397,9 +406,9 @@ function Studio({ token, signedOut }: { token: string; signedOut: () => void }) 
           </>}
         </StudioHeader>
         <div className="workspace">
-          {loadError && <p className="error" role="alert">{loadError}</p>}
-          {error && !assetEditor && !productForm && <p className="error" role="alert">{error}</p>}
-          {loading ? <p role="status">Loading Studio…</p> : <>
+          {loading ? <p role="status">Loading Studio…</p> : loadFailed ? (
+            <Button variant="outline" onClick={() => void loadStudio()}>Retry loading Studio</Button>
+          ) : <>
             {page === 'Banners' && <>
               {banners.length ? <div className="overflow-hidden rounded-md border"><Table>
                 <TableHeader><TableRow><TableHead>Banner</TableHead><TableHead>Format</TableHead><TableHead>Status</TableHead><TableHead>Impressions</TableHead><TableHead>Clicks</TableHead><TableHead><span className="sr-only">Actions</span></TableHead></TableRow></TableHeader>
@@ -477,7 +486,6 @@ function Studio({ token, signedOut }: { token: string; signedOut: () => void }) 
       <Dialog open={productForm !== null} onOpenChange={(open) => {
         if (!open && !busy) {
           setProductForm(null);
-          setError('');
         }
       }}>
         {productForm && <DialogContent showCloseButton={!busy} aria-describedby={undefined}>
@@ -510,7 +518,6 @@ function Studio({ token, signedOut }: { token: string; signedOut: () => void }) 
                 })} />
               {!assets.length && <p className="text-sm text-muted-foreground">Upload an image in Images to use it as a logo.</p>}
             </div>
-            {error && <p className="error" role="alert">{error}</p>}
             <DialogFooter>
               <DialogClose asChild><Button type="button" variant="outline" disabled={busy}>Cancel</Button></DialogClose>
               <Button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save product'}</Button>
@@ -521,7 +528,6 @@ function Studio({ token, signedOut }: { token: string; signedOut: () => void }) 
       <Dialog open={assetEditor !== null} onOpenChange={(open) => {
         if (!open && !busy) {
           setAssetEditor(null);
-          setError('');
         }
       }}>
         {assetEditor && <DialogContent showCloseButton={!busy}>
@@ -547,7 +553,6 @@ function Studio({ token, signedOut }: { token: string; signedOut: () => void }) 
             </label> : <label className="field">New image file
               <Input name="image" type="file" accept={acceptedImages} required disabled={busy} />
             </label>}
-            {error && <p className="error" role="alert">{error}</p>}
             <DialogFooter>
               <DialogClose asChild><Button type="button" variant="outline" disabled={busy}>Cancel</Button></DialogClose>
               <Button type="submit" disabled={busy}>{assetEditor.mode === 'edit'
@@ -573,4 +578,7 @@ function App() {
 }
 
 const router = createBrowserRouter([{ path: '*', element: <App /> }]);
-createRoot(document.getElementById('root')!).render(<RouterProvider router={router} />);
+createRoot(document.getElementById('root')!).render(<>
+  <RouterProvider router={router} />
+  <Toaster position="bottom-right" toastOptions={{ error: { ariaProps: { role: 'alert', 'aria-live': 'assertive' } } }} />
+</>);
