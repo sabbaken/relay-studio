@@ -121,14 +121,18 @@ export function RelayBanner({ className, dismissal, ...request }: RelayBannerPro
   if (!banner.layers && banner.template === 'image-only' && !banner.imageUrl) return null;
 
   const strip = banner.format === 'strip';
-  const size = strip ? 20 : 28;
+  const size = strip ? 18 : 24;
   return <div className={className} style={{ width: '100%', position: 'relative', isolation: 'isolate' }}>
     {content}
     <button type="button" aria-label={dismissal?.label ?? 'Close advertisement'} onClick={dismiss} style={{
-      position: 'absolute', top: strip ? 2 : 6, right: strip ? 4 : 6, zIndex: 1,
+      position: 'absolute', top: strip ? 1 : 4, right: strip ? 2 : 4, zIndex: 1,
       width: size, height: size, border: 0, borderRadius: '50%', padding: 0,
       display: 'grid', placeItems: 'center', background: 'rgba(0,0,0,0.6)',
-      color: '#fff', font: `${strip ? 16 : 20}px/1 sans-serif`, cursor: 'pointer',
-    }}>×</button>
+      color: '#fff', cursor: 'pointer',
+    }}>
+      <svg aria-hidden="true" width={strip ? 10 : 12} height={strip ? 10 : 12} viewBox="0 0 12 12">
+        <path d="M2 2l8 8M10 2l-8 8" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+      </svg>
+    </button>
   </div>;
 }

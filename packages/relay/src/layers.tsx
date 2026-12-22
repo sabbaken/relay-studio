@@ -22,6 +22,9 @@ export function BannerLayers({ banner, className, element, onClick }: {
       .${scope}:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
       @media (prefers-reduced-motion: reduce) { .${scope} { transition: none; } .${scope}:active { transform: none; } }
     `}</style>
+    {banner.destinationUrl && <a href={banner.destinationUrl} onClick={onClick}
+      aria-label={banner.copy?.title || banner.imageAlt || 'Advertisement'}
+      style={{ position: 'absolute', inset: 0, outlineOffset: -2 }} />}
     {banner.layers?.map((layer) => {
       const url = layer.assetId ? banner.layerAssets?.[layer.assetId] : undefined;
       const text = layerText(layer, banner.copy);

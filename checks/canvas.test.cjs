@@ -103,7 +103,9 @@ test('canvas locales share geometry, assets and destinations and resolve their o
     assert.deepEqual(polish.layerAssets, banner.layerAssets);
     assert.equal(new URL(banner.layerAssets[asset.id]).pathname, `/media/${asset.id}`);
     const markup = renderToStaticMarkup(React.createElement(BannerView, { banner }));
-    assert.equal(markup.match(/<a /g).length, 3);
+    assert.equal(markup.match(/<a /g).length, 4);
+    assert.ok(markup.includes(`href="${banner.destinationUrl}"`));
+    assert.ok(markup.includes('position:absolute;inset:0'));
     for (const layer of layers.filter(({ href }) => href)) assert.ok(markup.includes(`href="${layer.href}"`));
     assert.ok(markup.includes('background:#abcdef'));
     assert.ok(markup.includes('background:#fedcba;border-radius:50%'));

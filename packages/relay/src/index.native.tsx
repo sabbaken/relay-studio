@@ -34,6 +34,10 @@ function BannerLayers({ banner, style, element, onClick }: BannerViewProps & {
   const scale = width / size.width;
   return <View ref={element} collapsable={false} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
     style={[{ width: '100%', aspectRatio: size.width / size.height, overflow: 'hidden', backgroundColor: banner.backgroundColor }, style]}>
+    {!!banner.destinationUrl && <Pressable accessibilityRole="link"
+      accessibilityLabel={banner.copy?.title || banner.imageAlt || 'Advertisement'}
+      onPress={() => { onClick?.(); void Linking.openURL(banner.destinationUrl).catch(() => undefined); }}
+      style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }} />}
     {width > 0 && banner.layers?.map((layer) => <NativeBannerLayer key={layer.id} layer={layer}
       banner={banner} scale={scale} width={width} onClick={onClick} />)}
   </View>;
@@ -201,17 +205,19 @@ export function RelayBanner({ style, visible = true, dismissal, ...request }: Re
   if (!banner.layers && banner.template === 'image-only' && !banner.imageUrl) return null;
 
   const strip = banner.format === 'strip';
-  const size = strip ? 20 : 28;
+  const size = strip ? 18 : 24;
+  const stroke = { position: 'absolute', width: strip ? 10 : 12, height: 2, borderRadius: 1, backgroundColor: '#fff' } satisfies ViewStyle;
   return <View style={[{ width: '100%', position: 'relative' }, style]}>
     {content}
     <Pressable accessibilityRole="button" accessibilityLabel={dismissal?.label ?? 'Close advertisement'}
-      onPress={dismiss} hitSlop={6} style={({ pressed }) => ({
-        position: 'absolute', top: strip ? 2 : 6, right: strip ? 4 : 6, zIndex: 1,
+      onPress={dismiss} hitSlop={8} style={({ pressed }) => ({
+        position: 'absolute', top: strip ? 1 : 4, right: strip ? 2 : 4, zIndex: 1,
         width: size, height: size, borderRadius: size / 2,
         alignItems: 'center', justifyContent: 'center',
         backgroundColor: pressed ? 'rgba(0,0,0,0.8)' : 'rgba(0,0,0,0.6)',
       })}>
-      <Text style={{ color: '#fff', fontSize: strip ? 16 : 20, lineHeight: size, includeFontPadding: false }}>×</Text>
+      <View style={[stroke, { transform: [{ rotate: '45deg' }] }]} />
+      <View style={[stroke, { transform: [{ rotate: '-45deg' }] }]} />
     </Pressable>
   </View>;
 }
