@@ -113,18 +113,18 @@ const dismissalStorage = {
 
 export function RelayBanner({ className, dismissal, ...request }: RelayBannerProps) {
   const delivery = useBanner(request, getInstallationId);
-  const { hidden, dismiss } = useBannerDismissal(request, delivery?.banner.id, dismissal?.hours, dismissalStorage);
+  const { hidden, onClose, closeLabel } = useBannerDismissal(request, delivery?.banner.id, dismissal, dismissalStorage);
   if (!delivery || hidden) return null;
   const { banner } = delivery;
-  const content = <TrackedBanner key={delivery.deliveryId} {...delivery} className={dismiss ? undefined : className} />;
-  if (!dismiss) return content;
+  const content = <TrackedBanner key={delivery.deliveryId} {...delivery} className={onClose ? undefined : className} />;
+  if (!onClose) return content;
   if (!banner.layers && banner.template === 'image-only' && !banner.imageUrl) return null;
 
   const strip = banner.format === 'strip';
   const size = strip ? 18 : 24;
   return <div className={className} style={{ width: '100%', position: 'relative', isolation: 'isolate' }}>
     {content}
-    <button type="button" aria-label={dismissal?.label ?? 'Close advertisement'} onClick={dismiss} style={{
+    <button type="button" aria-label={closeLabel} onClick={onClose} style={{
       position: 'absolute', top: strip ? 1 : 4, right: strip ? 2 : 4, zIndex: 1,
       width: size, height: size, border: 0, borderRadius: '50%', padding: 0,
       display: 'grid', placeItems: 'center', background: 'rgba(0,0,0,0.6)',

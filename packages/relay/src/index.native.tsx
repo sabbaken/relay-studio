@@ -197,11 +197,11 @@ const dismissalStorage = {
 
 export function RelayBanner({ style, visible = true, dismissal, ...request }: RelayBannerProps) {
   const delivery = useBanner(request, getInstallationId);
-  const { hidden, dismiss } = useBannerDismissal(request, delivery?.banner.id, dismissal?.hours, dismissalStorage);
+  const { hidden, onClose, closeLabel } = useBannerDismissal(request, delivery?.banner.id, dismissal, dismissalStorage);
   if (!delivery || hidden) return null;
   const { banner } = delivery;
-  const content = <TrackedBanner key={delivery.deliveryId} {...delivery} style={dismiss ? undefined : style} visible={visible} />;
-  if (!dismiss) return content;
+  const content = <TrackedBanner key={delivery.deliveryId} {...delivery} style={onClose ? undefined : style} visible={visible} />;
+  if (!onClose) return content;
   if (!banner.layers && banner.template === 'image-only' && !banner.imageUrl) return null;
 
   const strip = banner.format === 'strip';
@@ -209,8 +209,8 @@ export function RelayBanner({ style, visible = true, dismissal, ...request }: Re
   const stroke = { position: 'absolute', width: strip ? 10 : 12, height: 2, borderRadius: 1, backgroundColor: '#fff' } satisfies ViewStyle;
   return <View style={[{ width: '100%', position: 'relative' }, style]}>
     {content}
-    <Pressable accessibilityRole="button" accessibilityLabel={dismissal?.label ?? 'Close advertisement'}
-      onPress={dismiss} hitSlop={8} style={({ pressed }) => ({
+    <Pressable accessibilityRole="button" accessibilityLabel={closeLabel}
+      onPress={onClose} hitSlop={8} style={({ pressed }) => ({
         position: 'absolute', top: strip ? 1 : 4, right: strip ? 2 : 4, zIndex: 1,
         width: size, height: size, borderRadius: size / 2,
         alignItems: 'center', justifyContent: 'center',

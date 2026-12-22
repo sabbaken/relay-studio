@@ -23,6 +23,21 @@ React Web accepts a `className` on the root link. React Native accepts `style` a
 
 Pass `dismissal={{ hours: 1 }}` to `RelayBanner` to show a close button in the banner's upper-right corner. Closing hides that banner for one hour, including after a page reload or app restart. Relay stores the expiration in browser local storage or React Native AsyncStorage and shows the banner again when the time expires. Use a positive number of hours (fractions are supported) and optionally pass a localized `label` for assistive technology. When dismissal is enabled, `className` or `style` applies to the container around the banner and its close button.
 
+Add `onClosePress` to run a callback when the close button is pressed. To open a subscription offer and keep the banner visible, use `mode: 'callback-only'`. This mode works on web and React Native and does not save a dismissal.
+
+```tsx
+<RelayBanner
+  productId="my-product"
+  locale="en"
+  format="wide"
+  dismissal={{
+    mode: 'callback-only',
+    label: 'Remove ads with a subscription',
+    onClosePress: openSubscriptionOffer,
+  }}
+/>
+```
+
 Pass `userId={account.id}` to `RelayBanner` on web and React Native to count a signed-in user once per banner across devices. Use the same stable string on each device, preferably an opaque internal account ID. Relay hashes the value on the client and sends the resulting ID to the API. Omit `userId` or pass `null` on sign-out to resume tracking under the installation ID.
 
 For anonymous viewers, Relay stores a randomly generated installation ID in browser local storage or React Native AsyncStorage. Native apps should install and link `@react-native-async-storage/async-storage` and `react-native-get-random-values` with their app's package manager and rebuild the native app. Pass the native `visible` prop when a parent container controls viewability, such as a clipped list or an obscured screen. Relay also checks the foreground state and viewport before recording an impression.

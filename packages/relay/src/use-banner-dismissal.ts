@@ -1,12 +1,26 @@
 import { useEffect, useState } from 'react';
 import { relayApiBaseUrl, type RelayBannerRequest } from './use-banner';
 
-export interface RelayBannerDismissal {
-  /** Time to hide the banner after closing it. Must be positive and finite. */
-  hours: number;
+interface CloseButtonOptions {
   /** Accessible name for the close button. */
   label?: string;
 }
+
+export type RelayBannerDismissal = CloseButtonOptions & (
+  | {
+    mode?: 'dismiss';
+    /** Time to hide the banner after closing it. Must be positive and finite. */
+    hours: number;
+    /** Called when the close button is pressed. */
+    onClosePress?: () => void;
+  }
+  | {
+    mode: 'callback-only';
+    /** Called when the close button is pressed. The banner stays visible. */
+    onClosePress: () => void;
+    hours?: never;
+  }
+);
 
 interface DismissalStorage {
   read(key: string): Promise<string | null>;
@@ -19,10 +33,10 @@ const maxTimeout = 2_147_483_647;
 export function useBannerDismissal(
   { apiUrl, productId }: RelayBannerRequest,
   bannerId: string | undefined,
-  hours: number | undefined,
+  dismissal: RelayBannerDismissal | undefined,
   storage: DismissalStorage,
 ) {
-  const duration = (hours ?? 0) * millisecondsPerHour;
+  const duration = (dismissal?.mode === 'callback-only' ? 0 : dismissal?.hours ?? 0) * millisecondsPerHour;
   const key = bannerId && duration > 0 && Number.isFinite(duration)
     ? `relay.dismissedUntil:${JSON.stringify([relayApiBaseUrl(apiUrl), productId, bannerId])}`
     : undefined;
@@ -57,12 +71,19 @@ export function useBannerDismissal(
     return () => clearTimeout(timer);
   }, [expiry, key]);
 
-  return {
-    hidden: !!key && (expiry?.key !== key || expiry.until > Date.now()),
-    dismiss: key ? () => {
+  const callbackOnly = dismissal?.mode === 'callback-only';
+  const onClose = bannerId && (key || callbackOnly) ? () => {
+    if (key) {
       const until = Math.min(Date.now() + duration, Number.MAX_SAFE_INTEGER);
       setExpiry({ key, until });
       void storage.write(key, String(until)).catch(() => undefined);
-    } : undefined,
+    }
+    dismissal?.onClosePress?.();
+  } : undefined;
+
+  return {
+    hidden: !!key && (expiry?.key !== key || expiry.until > Date.now()),
+    onClose,
+    closeLabel: dismissal?.label ?? (callbackOnly ? 'Manage advertisements' : 'Close advertisement'),
   };
 }

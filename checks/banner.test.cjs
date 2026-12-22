@@ -159,12 +159,18 @@ test('seeded public banner, locale fallback and platform components', async (t) 
       [web, browserStorage, 'button', 'onClick'],
       [native, nativeStorage, 'Pressable', 'onPress'],
     ]) {
-      const dismissalProps = { ...props, dismissal: { hours: 1, label: 'Zamknij reklamę' } };
+      let closePresses = 0;
+      const dismissalProps = { ...props, dismissal: {
+        hours: 1,
+        label: 'Zamknij reklamę',
+        onClosePress: () => { closePresses++; },
+      } };
       const findClose = (renderer) => renderer.root.findAllByType(buttonType).find(({ props }) =>
         (props['aria-label'] ?? props.accessibilityLabel) === dismissalProps.dismissal.label);
       const view = await renderBanner(platform.RelayBanner, dismissalProps);
       const before = Date.now();
       await act(async () => findClose(view).props[action]());
+      assert.equal(closePresses, 1);
       assert.equal(view.toJSON(), null);
       const key = [...storage.keys()].find((key) => key.startsWith('relay.dismissedUntil:'));
       const until = Number(storage.get(key));
@@ -179,6 +185,18 @@ test('seeded public banner, locale fallback and platform components', async (t) 
       const expired = await renderBanner(platform.RelayBanner, dismissalProps);
       assert.ok(findClose(expired));
       await act(async () => expired.unmount());
+
+      storage.set(key, String(until));
+      const callbackOnly = await renderBanner(platform.RelayBanner, {
+        ...props,
+        dismissal: { ...dismissalProps.dismissal, hours: undefined, mode: 'callback-only' },
+      });
+      const storedBeforePress = [...storage];
+      await act(async () => findClose(callbackOnly).props[action]());
+      assert.equal(closePresses, 2);
+      assert.ok(findClose(callbackOnly));
+      assert.deepEqual([...storage], storedBeforePress);
+      await act(async () => callbackOnly.unmount());
     }
 
     const defaultRequests = [];
