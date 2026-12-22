@@ -154,6 +154,7 @@ export interface StudioDraft {
 export interface StudioBanner extends StudioDraft {
   id: string;
   impressions: number;
+  uniqueImpressions: number;
   clicks: number;
   published: (BannerContent & { targetProductId: string; format: BannerFormat }) | null;
 }

@@ -5,10 +5,11 @@ import { Asset } from '../assets/entities/asset.entity';
 import { bannerFormats, localizeLayers, supportedLocales, type BannerFormat, type BannerResponse } from '@relay/contracts';
 import { BannerDelivery } from './banner-delivery.service';
 
-const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const deliveryUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const viewerUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[45][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-function clientUuid(value: unknown) {
-  if (typeof value !== 'string' || !uuid.test(value)) throw new BadRequestException('A valid UUID is required');
+function parseUuid(value: unknown, pattern: RegExp) {
+  if (typeof value !== 'string' || value.length !== 36 || !pattern.test(value)) throw new BadRequestException('A valid UUID is required');
   return value.toLowerCase();
 }
 
@@ -23,7 +24,7 @@ export class BannersController {
   @HttpCode(204)
   async event(@Body() body: { clientId?: unknown; deliveryId?: unknown; event?: unknown } | null) {
     if (body?.event !== 'impression' && body?.event !== 'click') throw new BadRequestException('A valid banner event is required');
-    await this.delivery.record(clientUuid(body.clientId), clientUuid(body.deliveryId), body.event);
+    await this.delivery.record(parseUuid(body.clientId, viewerUuid), parseUuid(body.deliveryId, deliveryUuid), body.event);
   }
 
   @Get()
@@ -40,7 +41,7 @@ export class BannersController {
     }
 
     const { banner, deliveryId } = await this.delivery.select(
-      clientId === undefined ? null : clientUuid(clientId), productId, format as BannerFormat,
+      clientId === undefined ? null : parseUuid(clientId, viewerUuid), productId, format as BannerFormat,
     );
     const published = banner?.published;
     if (!banner || !published) return { banner: null };

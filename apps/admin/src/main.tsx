@@ -5,7 +5,7 @@ import { Badge } from './components/ui/badge';
 import { Input } from './components/ui/input';
 import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, useSidebar } from './components/ui/sidebar';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './components/ui/table';
-import { DeleteIconAction, EditableTableRow, EmptyState, StudioHeader, StudioSelect } from './components/studio-ui';
+import { DeleteIconAction, EditableTableRow, EmptyState, ResetAnalyticsAction, StudioHeader, StudioSelect } from './components/studio-ui';
 import { Button } from './components/ui/button';
 import { useEffect, useRef, useState, type DragEvent, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -305,6 +305,17 @@ function Studio({ token, signedOut }: { token: string; signedOut: () => void }) 
     });
   }
 
+  function resetAnalytics(id: string, scope: 'banner' | 'product') {
+    void action(async () => {
+      const path = scope === 'banner' ? encodeURIComponent(id) : `by-product/${encodeURIComponent(id)}`;
+      const reset = new Set(await api<string[]>(`banners/${path}/analytics`, 'DELETE'));
+      setBanners((current) => current.map((banner) =>
+        reset.has(banner.id) ? { ...banner, impressions: 0, uniqueImpressions: 0, clicks: 0 } : banner,
+      ));
+      toast.success('Analytics reset');
+    });
+  }
+
   async function translateBanner(id: string, locale?: StudioDraft['draft']['sourceLocale']) {
     const result = await api<StudioBanner>(`banners/${encodeURIComponent(id)}/translations`, 'POST', { locale });
     setBanners((current) => current.map((item) => item.id === id ? result : item));
@@ -415,7 +426,7 @@ function Studio({ token, signedOut }: { token: string; signedOut: () => void }) 
           ) : <>
             {page === 'Banners' && <>
               {banners.length ? <div className="overflow-hidden rounded-md border"><Table>
-                <TableHeader><TableRow><TableHead>Banner</TableHead><TableHead>Format</TableHead><TableHead>Status</TableHead><TableHead>Impressions</TableHead><TableHead>Clicks</TableHead><TableHead><span className="sr-only">Actions</span></TableHead></TableRow></TableHeader>
+                <TableHeader><TableRow><TableHead>Banner</TableHead><TableHead>Format</TableHead><TableHead>Status</TableHead><TableHead>Impressions</TableHead><TableHead>Unique impressions</TableHead><TableHead>Clicks</TableHead><TableHead><span className="sr-only">Actions</span></TableHead></TableRow></TableHeader>
                 <TableBody>{banners.map((banner) => <EditableTableRow key={banner.id} onEdit={() => openBanner(banner)}>
                   <TableCell><strong>{banner.draft.layers?.find(({ name }) => name === 'title')?.text ||
                     banner.draft.translations[banner.draft.sourceLocale]?.title ||
@@ -423,11 +434,15 @@ function Studio({ token, signedOut }: { token: string; signedOut: () => void }) 
                   <TableCell className="capitalize">{banner.format}</TableCell>
                   <TableCell><Badge variant={banner.published ? 'default' : 'secondary'}>{banner.published ? 'Published' : 'Draft'}</Badge></TableCell>
                   <TableCell>{banner.impressions.toLocaleString()}</TableCell>
+                  <TableCell>{banner.uniqueImpressions?.toLocaleString() ?? '—'}</TableCell>
                   <TableCell>{banner.clicks.toLocaleString()}</TableCell>
                   <TableCell className="w-0" data-row-actions>
                     <div className="flex justify-end gap-1">
                       <Button variant="ghost" size="icon-sm" aria-label="Edit banner" title="Edit banner" onClick={() => openBanner(banner)}><Pencil /></Button>
                       <Button variant="ghost" size="icon-sm" aria-label="Duplicate banner" title="Duplicate banner" disabled={busy} onClick={() => duplicateBanner(banner)}><Copy /></Button>
+                      <ResetAnalyticsAction label="Reset banner analytics" disabled={busy}
+                        description="This clears impressions, unique impressions, clicks, and delivery history for this banner."
+                        onReset={() => resetAnalytics(banner.id, 'banner')} />
                       <DeleteIconAction label="Delete banner" confirmLabel="Delete banner" disabled={busy}
                         description={banner.published ? 'This permanently deletes the banner and removes it from delivery.' : 'This permanently deletes the draft.'}
                         onDelete={() => deleteBanner(banner.id)} />
@@ -448,6 +463,10 @@ function Studio({ token, signedOut }: { token: string; signedOut: () => void }) 
                   <TableCell><strong>{product.name}</strong></TableCell><TableCell className="url">{product.url}</TableCell>
                   <TableCell className="w-0" data-row-actions><div className="flex justify-end gap-1">
                     <Button variant="ghost" size="icon-sm" aria-label={`Edit ${product.name}`} title="Edit product" disabled={busy} onClick={() => openProduct(product, true)}><Pencil /></Button>
+                    <ResetAnalyticsAction label={`Reset analytics for ${product.name}`}
+                      disabled={busy || !banners.some((banner) => (banner.published?.targetProductId ?? banner.targetProductId) === product.id)}
+                      description="This clears impressions, unique impressions, clicks, and delivery history for banners promoting this product."
+                      onReset={() => resetAnalytics(product.id, 'product')} />
                     <DeleteIconAction label={`Delete ${product.name}`} confirmLabel="Delete product and banners" disabled={busy}
                       description="This permanently deletes the product and every banner that promotes it in either a draft or a published version."
                       onDelete={() => void action(async () => {

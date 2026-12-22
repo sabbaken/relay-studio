@@ -1,4 +1,4 @@
-import { Trash2 } from 'lucide-react';
+import { RotateCcw, Trash2 } from 'lucide-react';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from './ui/alert-dialog';
 import { Button } from './ui/button';
 import type { ComponentProps, ComponentType, ReactNode } from 'react';
@@ -56,10 +56,23 @@ export function StudioSelect<T extends string>({ id, value, options, onChange, d
 export function DeleteIconAction({ label, description, confirmLabel, disabled, onDelete }: {
   label: string; description: string; confirmLabel: string; disabled: boolean; onDelete: () => void;
 }) {
+  return <ConfirmIconAction icon={Trash2} {...{ label, description, confirmLabel, disabled }} onConfirm={onDelete} />;
+}
+
+export function ResetAnalyticsAction({ label, description, disabled, onReset }: {
+  label: string; description: string; disabled: boolean; onReset: () => void;
+}) {
+  return <ConfirmIconAction icon={RotateCcw} label={label} description={description} confirmLabel="Reset analytics"
+    disabled={disabled} onConfirm={onReset} />;
+}
+
+function ConfirmIconAction({ icon: Icon, label, description, confirmLabel, disabled, onConfirm }: {
+  icon: typeof Trash2; label: string; description: string; confirmLabel: string; disabled: boolean; onConfirm: () => void;
+}) {
   return <AlertDialog>
     <AlertDialogTrigger asChild>
       <Button variant="ghost" size="icon-sm" className="text-destructive hover:text-destructive" disabled={disabled} aria-label={label} title={label}>
-        <Trash2 />
+        <Icon />
       </Button>
     </AlertDialogTrigger>
     <AlertDialogContent>
@@ -69,7 +82,7 @@ export function DeleteIconAction({ label, description, confirmLabel, disabled, o
       </AlertDialogHeader>
       <AlertDialogFooter>
         <AlertDialogCancel>Cancel</AlertDialogCancel>
-        <AlertDialogAction variant="destructive" onClick={onDelete}>{confirmLabel}</AlertDialogAction>
+        <AlertDialogAction variant="destructive" disabled={disabled} onClick={onConfirm}>{confirmLabel}</AlertDialogAction>
       </AlertDialogFooter>
     </AlertDialogContent>
   </AlertDialog>;

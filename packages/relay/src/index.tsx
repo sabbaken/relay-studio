@@ -66,7 +66,7 @@ function BannerLink({ banner, className, element, onClick }: BannerViewProps & {
 
 let clientId: string | undefined;
 
-async function getClientId() {
+async function getInstallationId() {
   if (clientId) return clientId;
   try {
     clientId = globalThis.localStorage.getItem(clientIdKey) || randomUUID();
@@ -112,7 +112,7 @@ const dismissalStorage = {
 };
 
 export function RelayBanner({ className, dismissal, ...request }: RelayBannerProps) {
-  const delivery = useBanner(request, getClientId);
+  const delivery = useBanner(request, getInstallationId);
   const { hidden, dismiss } = useBannerDismissal(request, delivery?.banner.id, dismissal?.hours, dismissalStorage);
   if (!delivery || hidden) return null;
   const { banner } = delivery;

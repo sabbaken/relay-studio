@@ -46,6 +46,35 @@ export class StudioBannersController {
     if (!result.affected) throw new NotFoundException('Banner not found');
   }
 
+  @Delete(':id/analytics')
+  resetBannerAnalytics(@Param('id') id: string) {
+    return this.resetAnalytics(id, 'banner');
+  }
+
+  @Delete('by-product/:id/analytics')
+  resetProductAnalytics(@Param('id') id: string) {
+    return this.resetAnalytics(id, 'product');
+  }
+
+  private resetAnalytics(id: string, scope: 'banner' | 'product') {
+    // Attribute existing analytics to the published product, even if the draft has moved.
+    const filter = scope === 'banner' ? 'id = ?' : 'COALESCE(publishedTargetProductId, targetProductId) = ?';
+    return this.writes.run(() => this.banners.manager.transaction(async (manager) => {
+      if (scope === 'product' && !await manager.existsBy(Product, { id })) {
+        throw new NotFoundException('Product not found');
+      }
+      const reset: { id: string }[] = await manager.query(
+        `UPDATE banners SET impressions = 0, uniqueImpressions = 0, clicks = 0 WHERE ${filter} RETURNING id`,
+        [id],
+      );
+      if (scope === 'banner' && !reset.length) throw new NotFoundException('Banner not found');
+      for (const table of ['banner_deliveries', 'banner_history', 'banner_viewers']) {
+        await manager.query(`DELETE FROM ${table} WHERE bannerId IN (SELECT id FROM banners WHERE ${filter})`, [id]);
+      }
+      return reset.map(({ id }) => id);
+    }));
+  }
+
   @Post(':id/translations')
   @HttpCode(200)
   async generateTranslations(@Param('id') id: string, @Body() body: unknown) {

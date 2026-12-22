@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { v5 as nameUuid } from 'uuid';
 import type { BannerEvent, BannerFormat, BannerResponse, PublishedBanner } from '../../contracts/src';
 
 export const clientIdKey = 'relay.clientId';
@@ -6,6 +7,8 @@ export const clientIdKey = 'relay.clientId';
 export interface RelayBannerRequest {
   /** Base URL of the Relay API. Defaults to https://relay.doublesubs.com. */
   apiUrl?: string;
+  /** Stable account identifier, shared across devices. Omit for anonymous viewers. */
+  userId?: string | null;
   productId: string;
   locale: string;
   format: BannerFormat;
@@ -23,17 +26,21 @@ interface Delivery {
   track: TrackBannerEvent;
 }
 
-export function useBanner({ apiUrl, productId, locale, format }: RelayBannerRequest, getClientId: () => Promise<string>) {
+export function useBanner({ apiUrl, productId, locale, format, userId }: RelayBannerRequest, getInstallationId: () => Promise<string>) {
+  const accountId = useMemo(() => userId?.trim()
+    ? nameUuid(`relay:viewer:${JSON.stringify(userId)}`, nameUuid.URL)
+    : null, [userId]);
   const endpoint = `${relayApiBaseUrl(apiUrl)}/v1/banners`;
   const query = new URLSearchParams({ productId, locale, format }).toString();
   const url = `${endpoint}?${query}`;
-  const [result, setResult] = useState<{ url: string; delivery: Delivery | null }>();
+  const [result, setResult] = useState<{ url: string; accountId: string | null; delivery: Delivery | null }>();
 
   useEffect(() => {
+    setResult(undefined);
     const controller = new AbortController();
     void (async () => {
       try {
-        const clientId = await getClientId();
+        const clientId = accountId ?? await getInstallationId();
         if (controller.signal.aborted) return;
         const response = await fetch(`${url}&clientId=${encodeURIComponent(clientId)}`, { signal: controller.signal });
         if (!response.ok) return;
@@ -49,13 +56,13 @@ export function useBanner({ apiUrl, productId, locale, format }: RelayBannerRequ
             keepalive: true,
           }).catch(() => undefined);
         };
-        if (!controller.signal.aborted) setResult({ url, delivery: banner ? { banner, deliveryId, track } : null });
+        if (!controller.signal.aborted) setResult({ url, accountId, delivery: banner ? { banner, deliveryId, track } : null });
       } catch {
         // Network failures leave the placement empty.
       }
     })();
     return () => controller.abort();
-  }, [url, endpoint, getClientId]);
+  }, [url, endpoint, accountId, getInstallationId]);
 
-  return result?.url === url ? result.delivery : null;
+  return result?.url === url && result.accountId === accountId ? result.delivery : null;
 }

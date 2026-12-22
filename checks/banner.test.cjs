@@ -65,6 +65,8 @@ async function renderBanner(Component, props, createNodeMock) {
 
 test('seeded public banner, locale fallback and platform components', async (t) => {
   process.env.RELAY_DATA_DIR = mkdtempSync(join(tmpdir(), 'relay-check-'));
+  process.env.RELAY_STUDIO_PASSWORD = 'integration-test';
+  delete process.env.RELAY_STUDIO_PASSWORD_HASH;
   t.after(() => rmSync(process.env.RELAY_DATA_DIR, { recursive: true, force: true }));
   const seed = join(__dirname, '../apps/api/dist/seed.js');
   execFileSync(process.execPath, [seed]);
@@ -183,29 +185,32 @@ test('seeded public banner, locale fallback and platform components', async (t) 
     };
     try {
       for (const { RelayBanner } of [web, native]) {
-        const view = await renderBanner(RelayBanner, { ...props, apiUrl: undefined });
+        const defaultProps = { ...props, apiUrl: undefined };
+        const view = await renderBanner(RelayBanner, { ...defaultProps, userId: 'пользователь@example.com' });
         assert.equal(view.toJSON(), null);
+        await act(async () => view.update(React.createElement(RelayBanner, { ...defaultProps, userId: null })));
         await act(async () => view.unmount());
       }
     } finally {
       global.fetch = realFetch;
     }
-    assert.deepEqual(defaultRequests.map(({ origin, pathname }) => origin + pathname), [
-      'https://relay.doublesubs.com/v1/banners',
-      'https://relay.doublesubs.com/v1/banners',
-    ]);
+    assert.deepEqual(defaultRequests.map(({ origin, pathname }) => origin + pathname),
+      Array(4).fill('https://relay.doublesubs.com/v1/banners'));
 
-    assert.match(nativeStorage.get('relay.clientId'), /^[0-9a-f-]{36}$/);
+    const accountId = defaultRequests[0].searchParams.get('clientId');
+    assert.match(accountId, /^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    assert.equal(defaultRequests[2].searchParams.get('clientId'), accountId);
+    assert.equal(defaultRequests[1].searchParams.get('clientId'), browserStorage.get('relay.clientId'));
+    assert.equal(defaultRequests[3].searchParams.get('clientId'), nativeStorage.get('relay.clientId'));
 
     const data = app.get(DataSource);
     const { BannerDelivery, historyCutoff } = require('../apps/api/dist/banners/banner-delivery.service');
     const original = await data.getRepository('Banner').findOneByOrFail({});
-    await data.getRepository('Banner').insert({ ...original, id: 'second-banner' });
     const clientId = randomUUID();
     const unknownClientId = randomUUID();
-    const getDelivery = async () => {
+    const getDelivery = async (viewer = clientId) => {
       const response = await fetch(apiUrl + '/v1/banners?' + new URLSearchParams({
-        productId: 'product-a', locale: 'en', format: 'wide', clientId,
+        productId: 'product-a', locale: 'en', format: 'wide', clientId: viewer,
       }));
       assert.equal(response.status, 200);
       assert.equal(response.headers.get('cache-control'), 'no-store');
@@ -219,6 +224,16 @@ test('seeded public banner, locale fallback and platform components', async (t) 
       assert.equal(response.status, 204);
     };
     const counts = (id) => data.getRepository('Banner').findOneByOrFail({ id });
+    const shownToAccount = await getDelivery(accountId);
+    const repeated = await getDelivery(accountId);
+    await Promise.all([shownToAccount, repeated].map(({ deliveryId }) => send(deliveryId, 'impression', accountId)));
+    const accountCounts = await counts(original.id);
+    assert.equal(accountCounts.impressions, original.impressions + 2);
+    assert.equal(accountCounts.uniqueImpressions, original.uniqueImpressions + 1);
+
+    await data.getRepository('Banner').insert({
+      ...original, id: 'second-banner', impressions: 0, uniqueImpressions: 0, clicks: 0,
+    });
     const first = await getDelivery();
     const before = await counts(first.banner.id);
     assert.deepEqual(await data.query('SELECT * FROM banner_history WHERE clientId = ?', [clientId]), []);
@@ -238,6 +253,7 @@ test('seeded public banner, locale fallback and platform components', async (t) 
     const after = await counts(first.banner.id);
     assert.equal(after.impressions, before.impressions + (first.banner.id === tied.banner.id ? 2 : 1));
     assert.equal(after.clicks, before.clicks + 1);
+    assert.equal(after.uniqueImpressions, before.uniqueImpressions + 1);
 
     const cleanupDate = new Date('2026-05-31T12:15:00Z');
     const cutoff = historyCutoff(cleanupDate);
@@ -255,6 +271,60 @@ test('seeded public banner, locale fallback and platform components', async (t) 
     await getDelivery();
     assert.equal((await data.query('SELECT id FROM banner_clients WHERE id = ?', [clientId])).length, 1);
     assert.deepEqual(await data.query('SELECT * FROM banner_history WHERE clientId = ?', [clientId]), []);
+
+    const returned = await getDelivery();
+    const beforeReturn = await counts(returned.banner.id);
+    await send(returned.deliveryId, 'impression');
+    const afterReturn = await counts(returned.banner.id);
+    assert.equal(afterReturn.impressions, beforeReturn.impressions + 1);
+    assert.equal(afterReturn.uniqueImpressions, beforeReturn.uniqueImpressions);
+
+    await t.test('Studio resets a banner or all banners for a product', async () => {
+      const { id } = returned.banner;
+      const otherId = id === original.id ? 'second-banner' : original.id;
+      const otherBefore = await counts(otherId);
+      const reset = (path, headers) => fetch(apiUrl + '/studio/banners/' + path + '/analytics', { method: 'DELETE', headers });
+      assert.equal((await reset(id)).status, 401);
+      const login = await fetch(apiUrl + '/studio/session', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: process.env.RELAY_STUDIO_PASSWORD }),
+      });
+      assert.ok(login.ok);
+      const headers = { Authorization: `Bearer ${(await login.json()).token}` };
+      const response = await reset(id, headers);
+      assert.equal(response.status, 200);
+      assert.deepEqual(await response.json(), [id]);
+      assert.deepEqual({ ...await counts(id) }, { ...afterReturn, impressions: 0, uniqueImpressions: 0, clicks: 0 });
+      assert.deepEqual(await counts(otherId), otherBefore);
+      for (const table of ['banner_history', 'banner_deliveries', 'banner_viewers']) {
+        assert.deepEqual(await data.query(`SELECT * FROM ${table} WHERE bannerId = ?`, [id]), []);
+      }
+      await send(returned.deliveryId, 'click');
+      assert.equal((await counts(id)).clicks, 0);
+
+      let fresh = await getDelivery();
+      if (fresh.banner.id === otherId) {
+        await send(fresh.deliveryId, 'impression');
+        fresh = await getDelivery();
+      }
+      assert.equal(fresh.banner.id, id);
+      await send(fresh.deliveryId, 'impression');
+      assert.equal((await counts(id)).uniqueImpressions, 1);
+
+      await data.getRepository('Banner').update(id, { targetProductId: 'product-a' });
+      await data.getRepository('Banner').insert({
+        ...original, id: 'unrelated-banner', targetProductId: 'product-a',
+        published: null, publishedTargetProductId: null, publishedFormat: null, impressions: 7,
+      });
+      const productReset = await reset('by-product/product-b', headers);
+      assert.equal(productReset.status, 200);
+      assert.deepEqual((await productReset.json()).sort(), [id, otherId].sort());
+      for (const bannerId of [id, otherId]) {
+        const { impressions, uniqueImpressions, clicks } = await counts(bannerId);
+        assert.deepEqual([impressions, uniqueImpressions, clicks], [0, 0, 0]);
+      }
+      assert.equal((await counts('unrelated-banner')).impressions, 7);
+    });
 
     for (const { RelayBanner } of [web, native]) {
       const excluded = await renderBanner(RelayBanner, { ...props, productId: 'product-b' });

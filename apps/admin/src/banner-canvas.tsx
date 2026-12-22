@@ -521,41 +521,43 @@ export function BannerCanvas({ size, background, layers, locale, sourceLocale, a
                   }}>
                   <Layer x={originX} y={originY} scaleX={scale} scaleY={scale} listening={false}><Rect {...size} fill={background} stroke="#00000022" strokeWidth={1 / scale} /></Layer>
                   <Layer x={originX} y={originY} scaleX={scale} scaleY={scale}>
-                    {layers.map((layer) => {
-                      const layout = contentSizes.get(layer.id);
-                      const width = layout?.width ?? layer.width;
-                      const height = layout?.height ?? layer.height;
-                      return <Group key={layer.id} id={`layer-${layer.id}`} name="banner-layer" x={layer.x} y={layer.y}
-                        offsetX={layout ? width * layout.anchorX : 0} offsetY={layout ? height * layout.anchorY : 0}
-                        rotation={layer.rotation} draggable onPointerDown={(event) => {
-                          if (event.evt.button === 0) select(layer.id);
-                        }}
-                        onDragMove={(event) => drag(event.target, layer.id, event.evt.altKey)}
-                        onDragEnd={(event) => {
-                          setGuides({});
-                          patch(layer.id, { x: limit(event.target.x(), -10000, 10000), y: limit(event.target.y(), -10000, 10000) });
-                        }} onTransformEnd={(event) => {
-                          const node = event.target;
-                          const dimensions = layout ? {} : {
-                            width: limit(width * node.scaleX(), 1, 2000),
-                            height: limit(height * node.scaleY(), 1, 2000),
-                          };
-                          node.scale({ x: 1, y: 1 });
-                          patch(layer.id, { ...dimensions, x: limit(node.x(), -10000, 10000), y: limit(node.y(), -10000, 10000),
-                            rotation: round(node.rotation() % 360) });
-                        }}>
-                        {layer.kind === 'ellipse' ? <Ellipse x={width / 2} y={height / 2} radiusX={width / 2} radiusY={height / 2} fill={layer.fill} /> :
-                          <Rect width={width} height={height} cornerRadius={layer.radius}
-                            fill={layer.kind === 'button' || layer.kind === 'rectangle' ? layer.fill : 'transparent'} />}
-                        {layer.kind === 'image' ? <ImageContent url={assetUrl(layer.assetId)} layer={layer} /> :
-                          (layer.kind === 'text' || layer.kind === 'button') && <Text x={layout?.paddingX} y={layout?.paddingY}
-                            width={layout?.textWidth ?? width} height={layout ? height - layout.paddingY * 2 : height}
-                            text={layout ? buttonText(textFor(layer)) : textFor(layer)}
-                            fontSize={layer.fontSize} fontFamily={layer.fontFamily} fontStyle={layer.bold ? 'bold' : 'normal'}
-                            fill={layer.color} align={layer.align} verticalAlign={layer.kind === 'button' ? 'middle' : 'top'}
-                            lineHeight={lineHeight} padding={layout ? 0 : layer.padding} ellipsis={!layout} />}
-                      </Group>;
-                    })}
+                    <Group clipX={0} clipY={0} clipWidth={size.width} clipHeight={size.height}>
+                      {layers.map((layer) => {
+                        const layout = contentSizes.get(layer.id);
+                        const width = layout?.width ?? layer.width;
+                        const height = layout?.height ?? layer.height;
+                        return <Group key={layer.id} id={`layer-${layer.id}`} name="banner-layer" x={layer.x} y={layer.y}
+                          offsetX={layout ? width * layout.anchorX : 0} offsetY={layout ? height * layout.anchorY : 0}
+                          rotation={layer.rotation} draggable onPointerDown={(event) => {
+                            if (event.evt.button === 0) select(layer.id);
+                          }}
+                          onDragMove={(event) => drag(event.target, layer.id, event.evt.altKey)}
+                          onDragEnd={(event) => {
+                            setGuides({});
+                            patch(layer.id, { x: limit(event.target.x(), -10000, 10000), y: limit(event.target.y(), -10000, 10000) });
+                          }} onTransformEnd={(event) => {
+                            const node = event.target;
+                            const dimensions = layout ? {} : {
+                              width: limit(width * node.scaleX(), 1, 2000),
+                              height: limit(height * node.scaleY(), 1, 2000),
+                            };
+                            node.scale({ x: 1, y: 1 });
+                            patch(layer.id, { ...dimensions, x: limit(node.x(), -10000, 10000), y: limit(node.y(), -10000, 10000),
+                              rotation: round(node.rotation() % 360) });
+                          }}>
+                          {layer.kind === 'ellipse' ? <Ellipse x={width / 2} y={height / 2} radiusX={width / 2} radiusY={height / 2} fill={layer.fill} /> :
+                            <Rect width={width} height={height} cornerRadius={layer.radius}
+                              fill={layer.kind === 'button' || layer.kind === 'rectangle' ? layer.fill : 'transparent'} />}
+                          {layer.kind === 'image' ? <ImageContent url={assetUrl(layer.assetId)} layer={layer} /> :
+                            (layer.kind === 'text' || layer.kind === 'button') && <Text x={layout?.paddingX} y={layout?.paddingY}
+                              width={layout?.textWidth ?? width} height={layout ? height - layout.paddingY * 2 : height}
+                              text={layout ? buttonText(textFor(layer)) : textFor(layer)}
+                              fontSize={layer.fontSize} fontFamily={layer.fontFamily} fontStyle={layer.bold ? 'bold' : 'normal'}
+                              fill={layer.color} align={layer.align} verticalAlign={layer.kind === 'button' ? 'middle' : 'top'}
+                              lineHeight={lineHeight} padding={layout ? 0 : layer.padding} ellipsis={!layout} />}
+                        </Group>;
+                      })}
+                    </Group>
                     <Transformer ref={transformer} flipEnabled={false} keepRatio={false} resizeEnabled={!selectedLayout}
                       anchorSize={8 / scale} anchorStroke="#2563eb" borderStroke="#2563eb" borderStrokeWidth={1 / scale}
                       rotateAnchorOffset={18 / scale}

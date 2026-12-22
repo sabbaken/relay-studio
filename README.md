@@ -20,11 +20,15 @@ React Web accepts a `className` on the root link. React Native accepts `style` a
 
 Pass `dismissal={{ hours: 1 }}` to `RelayBanner` to show a close button in the banner's upper-right corner. Closing hides that banner for one hour, including after a page reload or app restart. Relay stores the expiration in browser local storage or React Native AsyncStorage and shows the banner again when the time expires. Use a positive number of hours (fractions are supported) and optionally pass a localized `label` for assistive technology. When dismissal is enabled, `className` or `style` applies to the container around the banner and its close button.
 
-Relay stores a randomly generated installation ID in browser local storage or React Native AsyncStorage. Native apps should install and link `@react-native-async-storage/async-storage` and `react-native-get-random-values` with their app's package manager and rebuild the native app. Pass the native `visible` prop when a parent container controls viewability, such as a clipped list or an obscured screen. Relay also checks the foreground state and viewport before recording an impression.
+Pass `userId={account.id}` to `RelayBanner` on web and React Native to count a signed-in user once per banner across devices. Use the same stable string on each device, preferably an opaque internal account ID. Relay hashes the value on the client and sends the resulting ID to the API. Omit `userId` or pass `null` on sign-out to resume tracking under the installation ID.
+
+For anonymous viewers, Relay stores a randomly generated installation ID in browser local storage or React Native AsyncStorage. Native apps should install and link `@react-native-async-storage/async-storage` and `react-native-get-random-values` with their app's package manager and rebuild the native app. Pass the native `visible` prop when a parent container controls viewability, such as a clipped list or an obscured screen. Relay also checks the foreground state and viewport before recording an impression.
 
 `npm test` checks the real API against a temporary SQLite database and renders both component entry points with React's test renderer. The native test substitutes host components and records calls to `Linking`.
 
 ## Relay Studio
+
+The banner list shows **Impressions** for all recorded views and **Unique impressions** for distinct viewer IDs per banner. For example, 20 views by the same signed-in user count as 20 impressions and one unique impression. Anonymous views count by installation. The migration includes viewers from the rotation history available at upgrade time.
 
 Studio uses `http://localhost:3000` during development and `https://relay.doublesubs.com` in production builds. Set `VITE_RELAY_API_URL` if the API runs at a different address. To sign in locally, set `RELAY_STUDIO_PASSWORD_HASH` in `apps/api/.env` using the format `scrypt:<32 hex salt characters>:<64 hex key characters>` (N=131072, r=8, p=1). Run `npm run dev`, then enter the original password at `http://localhost:5173`. Studio sessions expire after eight hours or when the API restarts.
 

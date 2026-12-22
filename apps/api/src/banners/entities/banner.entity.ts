@@ -27,6 +27,9 @@ export class Banner {
   impressions!: number;
 
   @Column('integer', { default: 0 })
+  uniqueImpressions!: number;
+
+  @Column('integer', { default: 0 })
   clicks!: number;
 
   @Column('text', { nullable: true })

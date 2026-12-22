@@ -77,6 +77,12 @@ export class BannerDelivery implements OnModuleInit, OnModuleDestroy {
       await this.touch(manager, clientId, now);
       await manager.increment(Banner, { id: delivery.bannerId }, counter, 1);
       if (event === 'impression') {
+        const viewers: { clientId: string }[] = await manager.query(
+          `INSERT INTO banner_viewers (bannerId, clientId) VALUES (?, ?)
+          ON CONFLICT(bannerId, clientId) DO NOTHING RETURNING clientId`,
+          [delivery.bannerId, clientId],
+        );
+        if (viewers.length) await manager.increment(Banner, { id: delivery.bannerId }, 'uniqueImpressions', 1);
         await manager.query(`INSERT INTO banner_history (clientId, bannerId, impressions, lastShownAt)
           VALUES (?, ?, 1, ?) ON CONFLICT(clientId, bannerId)
           DO UPDATE SET impressions = impressions + 1, lastShownAt = excluded.lastShownAt`,
