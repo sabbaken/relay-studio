@@ -4,13 +4,15 @@ import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, v
 import { CSS } from '@dnd-kit/utilities';
 import { useHotkeys, type Hotkey, type UseHotkeyDefinition } from '@tanstack/react-hotkeys';
 import { ContextMenu } from 'radix-ui';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { Group, Image as CanvasImage, Layer, Line, Rect, Stage, Text, Transformer } from 'react-konva';
 import { bannerSizes, buttonContentLayout, layerAnchors, layerText, supportedLocales, type BannerContent, type BannerLayer, type LayerAnchor, type StudioAsset, type StudioDraft, type SupportedLocale } from '@relay/contracts';
-import { GripVertical, Hand, ImagePlus, Link2, Minus, Plus, Redo2, Type, Undo2 } from 'lucide-react';
+import { GripVertical, Hand, ImagePlus, Images, Link2, Minus, Plus, Redo2, Type, Undo2, X } from 'lucide-react';
 import { Button } from './components/ui/button';
 import { Input } from './components/ui/input';
 import { Textarea } from './components/ui/textarea';
+
+const libraryDragType = 'application/x-relay-studio-image';
 
 const round = (value: number) => Math.round(value * 10) / 10;
 const limit = (value: number, min: number, max: number) => Math.min(max, Math.max(min, round(value)));
@@ -176,6 +178,12 @@ export function BannerCanvas({ size, background, layers, locale, sourceLocale, a
   const surround = useRef<HTMLDivElement>(null);
   const stage = useRef<Konva.Stage>(null);
   const transformer = useRef<Konva.Transformer>(null);
+  const [library, setLibrary] = useState<{ layerId?: string }>();
+  const [imageQuery, setImageQuery] = useState('');
+  const librarySearch = useRef<HTMLInputElement>(null);
+  const libraryTrigger = useRef<HTMLButtonElement>(null);
+  const chooseImageTrigger = useRef<HTMLButtonElement>(null);
+  const restoreLibraryFocus = useRef<'choose' | 'toolbar' | undefined>(undefined);
   const picker = useRef<HTMLInputElement>(null);
   const editingSource = locale === sourceLocale;
   const language = supportedLocales.find(({ code }) => code === locale)?.name;
@@ -184,6 +192,9 @@ export function BannerCanvas({ size, background, layers, locale, sourceLocale, a
     layer.id, measureButton(layer, layerText(layer, null, editingSource ? undefined : locale), size.width),
   ])), [layers, editingSource, locale, size.width]);
   const selected = layers.find(({ id }) => id === selectedId);
+  const selectedAsset = selected?.kind === 'image' ? assets.find(({ id }) => id === selected.assetId) : undefined;
+  const targetImage = layers.find((layer) => layer.id === library?.layerId && layer.kind === 'image');
+  const filteredAssets = library ? assets.filter(({ name }) => name.toLowerCase().includes(imageQuery.trim().toLowerCase())) : [];
   const selectedLayout = selected && contentSizes.get(selected.id);
   const layerList = [...layers].reverse();
   const [view, setView] = useState<{ scale?: number; x: number; y: number }>({ x: 0, y: 0 });
@@ -255,6 +266,27 @@ export function BannerCanvas({ size, background, layers, locale, sourceLocale, a
     if (active) container.current?.focus({ preventScroll: true });
   }, [active]);
 
+  useLayoutEffect(() => {
+    if (!active || disabled) return;
+    if (library) {
+      librarySearch.current?.focus();
+    } else if (restoreLibraryFocus.current) {
+      const trigger = restoreLibraryFocus.current === 'choose' ? chooseImageTrigger.current : libraryTrigger.current;
+      restoreLibraryFocus.current = undefined;
+      (trigger ?? libraryTrigger.current)?.focus({ preventScroll: true });
+    }
+  }, [library, active, disabled]);
+
+  function openLibrary(layerId?: string) {
+    setImageQuery('');
+    setLibrary({ layerId });
+  }
+
+  function closeLibrary() {
+    restoreLibraryFocus.current = library?.layerId ? 'choose' : 'toolbar';
+    setLibrary(undefined);
+  }
+
   function commit(next: BannerLayer[], nextBackground = background) {
     setHistory(({ past }) => ({ past: [...past.slice(-49), { layers, background }], future: [] }));
     onChange(next, nextBackground);
@@ -274,17 +306,29 @@ export function BannerCanvas({ size, background, layers, locale, sourceLocale, a
   function patch(id: string, value: Partial<BannerLayer>) {
     commit(layers.map((layer) => layer.id === id ? { ...layer, ...value } : layer));
   }
-  function add(kind: BannerLayer['kind'], asset?: StudioAsset) {
+  function add(kind: BannerLayer['kind'], asset?: StudioAsset, position?: { x: number; y: number }) {
     if (layers.length >= 50) return;
     const offset = (layers.length % 8) * 8;
+    const height = Math.min(kind === 'image' ? 72 : 24, size.height - 4);
     const layer = makeLayer(kind, {
-      x: 8 + offset, y: size.height === 25 ? 2 : 6 + offset,
-      height: kind === 'image' ? Math.min(72, size.height - 4) : Math.min(24, size.height - 4),
-      ...(asset && { assetId: asset.id, alt: '' }),
+      x: 8 + offset, y: size.height === 25 ? 2 : 6 + offset, height,
+      ...(asset && { assetId: asset.id, fit: 'contain' as const }),
     });
+    if (position) {
+      layer.x = limit(position.x, 0, size.width - layer.width);
+      layer.y = limit(position.y, 0, size.height - layer.height);
+    }
     commit([...layers, layer]);
     select(layer.id);
   }
+  function libraryDropPosition(event: DragEvent<HTMLDivElement>) {
+    if (!library || disabled || layers.length >= 50 || !event.dataTransfer.types.includes(libraryDragType)) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    const x = (event.clientX - rect.left - originX) / scale;
+    const y = (event.clientY - rect.top - originY) / scale;
+    if (x >= 0 && x <= size.width && y >= 0 && y <= size.height) return { x: round(x), y: round(y) };
+  }
+
   function remove(layer = selected) {
     if (!layer) return;
     commit(layers.filter(({ id }) => id !== layer.id));
@@ -355,7 +399,12 @@ export function BannerCanvas({ size, background, layers, locale, sourceLocale, a
 
   const directions = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as const;
   const selectionHotkeys = { enabled: !!selected };
+  function toggleHand() {
+    setHand((previous) => !previous);
+  }
+
   const shortcuts: UseHotkeyDefinition[] = [
+    { hotkey: 'H', callback: toggleHand, options: { enabled: true } },
     { hotkey: 'Mod+Z', callback: undo, options: { enabled: !!history.past.length } },
     { hotkey: 'Mod+Shift+Z', callback: redo, options: { enabled: !!history.future.length } },
     { hotkey: 'Control+Y', callback: redo, options: { enabled: !!history.future.length } },
@@ -376,14 +425,16 @@ export function BannerCanvas({ size, background, layers, locale, sourceLocale, a
   ];
   useHotkeys(shortcuts.map((entry) => ({
     ...entry,
-    options: { ...entry.options, enabled: entry.options?.enabled && active && !disabled && !menuOpen && !sorting },
+    options: { ...entry.options, enabled: entry.options?.enabled && active && !disabled && !menuOpen && !sorting && !library },
   })), { target: editor, ignoreInputs: true });
 
   return <div className="design-editor" ref={editor}>
     {renderHeader(<div className="canvas-toolbar" inert={disabled}>
         <Button size="sm" variant="outline" disabled={layers.length >= 50} onClick={() => add('text')}><Type />Text</Button>
         <Button size="sm" variant="outline" disabled={layers.length >= 50} onClick={() => add('button')}><Link2 />Button</Button>
-        <Button size="sm" variant="outline" disabled={layers.length >= 50} onClick={() => add('image')}><ImagePlus />Image</Button>
+        <Button ref={libraryTrigger} size="sm" variant="outline" aria-expanded={!!library}
+          aria-controls={library ? 'canvas-image-library' : undefined}
+          onClick={() => library ? closeLibrary() : openLibrary()}><Images />Image Library</Button>
         <Button size="icon-sm" variant="ghost" aria-label="Undo" onClick={undo} disabled={!history.past.length}><Undo2 /></Button>
         <Button size="icon-sm" variant="ghost" aria-label="Redo" onClick={redo} disabled={!history.future.length}><Redo2 /></Button>
         <label className="canvas-snap"><input type="checkbox" checked={snap} onChange={(event) => setSnap(event.target.checked)} /> Snap</label>
@@ -396,6 +447,18 @@ export function BannerCanvas({ size, background, layers, locale, sourceLocale, a
             <ContextMenu.Trigger asChild>
               <div ref={container} className="canvas-viewport" tabIndex={0} aria-label="Banner canvas"
                 data-hand={hand || space} data-panning={panning}
+                onDragOver={(event) => {
+                  if (!libraryDropPosition(event)) return;
+                  event.preventDefault();
+                  event.dataTransfer.dropEffect = 'copy';
+                }}
+                onDrop={(event) => {
+                  const position = libraryDropPosition(event);
+                  if (!position) return;
+                  event.preventDefault();
+                  const asset = assets.find(({ id }) => id === event.dataTransfer.getData(libraryDragType));
+                  if (asset) add('image', asset, position);
+                }}
                 onKeyDown={(event) => {
                   if (event.code === 'Space') {
                     event.preventDefault();
@@ -494,7 +557,7 @@ export function BannerCanvas({ size, background, layers, locale, sourceLocale, a
         </div>
         <div className="canvas-view-controls" role="group" aria-label="Canvas view">
           <Button size="icon-sm" variant={hand ? 'secondary' : 'ghost'} aria-label="Pan tool" aria-pressed={hand}
-            title="Pan (Space + drag)" onClick={() => setHand(!hand)}><Hand /></Button>
+            aria-keyshortcuts="H" title="Pan (H or Space + drag)" onClick={toggleHand}><Hand /></Button>
           <Button size="icon-sm" variant="ghost" aria-label="Zoom out" disabled={scale <= minScale} onClick={() => zoomBy(1 / 1.25)}><Minus /></Button>
           <Button size="sm" variant="ghost" aria-label={`Zoom ${Math.round(scale * 100)}%, fit canvas`}
             title="Fit canvas" onClick={() => setView({ x: 0, y: 0 })}>{Math.round(scale * 100)}%</Button>
@@ -527,7 +590,43 @@ export function BannerCanvas({ size, background, layers, locale, sourceLocale, a
             </SortableContext>
           </DndContext>
       </aside>
-      <aside className="canvas-inspector fields" aria-label="Properties">
+      {library && <aside id="canvas-image-library" className="canvas-inspector canvas-library fields"
+        aria-labelledby="canvas-library-title" onKeyDown={(event) => {
+          if (event.key === 'Escape') closeLibrary();
+        }}>
+        <div className="canvas-library-header">
+          <h2 id="canvas-library-title">Image Library</h2>
+          <Button size="icon-sm" variant="ghost" aria-label="Close Image Library" onClick={closeLibrary}><X /></Button>
+        </div>
+        <Input ref={librarySearch} aria-label="Search images" placeholder="Search images…"
+          value={imageQuery} onChange={(event) => setImageQuery(event.target.value)} />
+        {assets.length === 0 ? <p className="canvas-meta">No images uploaded yet.</p> :
+          filteredAssets.length === 0 ? <p className="canvas-meta">No images match your search.</p> : <>
+            <p className="canvas-meta">{targetImage ? 'Choose an image for this layer.' :
+              layers.length >= 50 ? 'The canvas has reached its 50-layer limit.' : 'Click to add or drag an image onto the canvas.'}</p>
+            <div className="canvas-library-grid">
+              {filteredAssets.map((asset) => <Button key={asset.id} variant="outline" className="canvas-library-asset"
+                title={asset.name} aria-current={targetImage?.assetId === asset.id || undefined}
+                disabled={!targetImage && layers.length >= 50} draggable={layers.length < 50}
+                onDragStart={(event) => {
+                  event.dataTransfer.effectAllowed = 'copy';
+                  event.dataTransfer.setData(libraryDragType, asset.id);
+                }}
+                onClick={() => {
+                  if (targetImage) {
+                    if (targetImage.assetId !== asset.id) patch(targetImage.id, { assetId: asset.id });
+                    closeLibrary();
+                  } else {
+                    add('image', asset);
+                  }
+                }}>
+                <img src={assetUrl(asset.id) ?? undefined} alt="" draggable={false} loading="lazy" />
+                <span>{asset.name}</span>
+              </Button>)}
+            </div>
+          </>}
+      </aside>}
+      <aside className="canvas-inspector canvas-properties fields" hidden={!!library} aria-label="Properties">
         <h2>Properties</h2>
         {selected ? <>
           <label>Layer name<Input value={selected.name ?? ''} maxLength={100}
@@ -563,10 +662,13 @@ export function BannerCanvas({ size, background, layers, locale, sourceLocale, a
             </label>)}
           </div>
           {selected.kind === 'image' ? <>
-            <label>Image<select value={selected.assetId ?? ''} onChange={(event) => patch(selected.id, { assetId: event.target.value || null })}>
-              <option value="">Choose from library</option>
-              {assets.map((asset) => <option key={asset.id} value={asset.id}>{asset.name}</option>)}
-            </select></label>
+            {selectedAsset && <div className="canvas-library-current">
+              <img src={assetUrl(selectedAsset.id) ?? undefined} alt="" />
+              <span>{selectedAsset.name}</span>
+            </div>}
+            <Button ref={chooseImageTrigger} variant="outline" size="sm" aria-expanded={library?.layerId === selected.id}
+              onClick={() => openLibrary(selected.id)}>Choose from library</Button>
+            {selected.assetId && <Button variant="ghost" size="sm" onClick={() => patch(selected.id, { assetId: null })}>Remove image</Button>}
             <Button variant="outline" size="sm" onClick={() => picker.current?.click()}>Upload image</Button>
             <input ref={picker} type="file" hidden accept="image/png,image/jpeg,image/webp,image/gif" onChange={(event) => {
               const file = event.currentTarget.files?.[0];
@@ -629,7 +731,8 @@ function SortableLayer({ id, name, selected, select, children }: {
 
 function NumberField({ value, min, max, onChange }: { value: number; min: number; max: number; onChange: (value: number) => void }) {
   const [draft, setDraft] = useState<string>();
-  return <Input type="number" step="any" min={min} max={max} value={draft ?? value}
+  const pending = !!draft && Number.isFinite(Number(draft)) && limit(Number(draft), min, max) !== value;
+  return <Input data-pending-banner-edit={pending ? '' : undefined} type="number" step="any" min={min} max={max} value={draft ?? value}
     onChange={(event) => setDraft(event.target.value)} onBlur={() => {
       if (draft && Number.isFinite(Number(draft))) {
         const next = limit(Number(draft), min, max);

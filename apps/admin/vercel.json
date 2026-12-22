@@ -6,6 +6,7 @@
   "outputDirectory": "dist",
   "rewrites": [
     { "source": "/banners", "destination": "/index.html" },
+    { "source": "/banners/:bannerId/canvas", "destination": "/index.html" },
     { "source": "/banners/:bannerId", "destination": "/index.html" },
     { "source": "/products", "destination": "/index.html" },
     { "source": "/images", "destination": "/index.html" }

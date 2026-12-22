@@ -42,6 +42,14 @@ test('deleting a product removes banners targeting it in draft or in production'
     assert.deepEqual((await (await request('banners')).json()).map(({ id }) => id), [keepId]);
     assert.deepEqual((await (await request('products')).json()).map(({ id }) => id), [retained]);
     assert.equal((await request(`products/${removed}`, 'DELETE')).status, 404);
+
+    const create = await request('products', 'POST', { name: 'New product', url: 'https://example.com/new' });
+    assert.equal(create.status, 201);
+    const product = await create.json();
+    assert.match(product.id, /^[a-f0-9-]{36}$/);
+    const edit = await request(`products/${product.id}`, 'PUT', { name: 'Renamed', url: product.url });
+    assert.equal(edit.status, 200);
+    assert.deepEqual(await edit.json(), { ...product, name: 'Renamed' });
   } finally {
     await app?.close();
     rmSync(dataDir, { recursive: true, force: true });

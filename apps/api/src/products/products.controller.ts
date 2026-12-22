@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   BadRequestException, Body, ConflictException, Controller, Delete, Get, HttpCode, NotFoundException,
   Param, Post, Put, UseGuards,
@@ -26,7 +27,7 @@ export class ProductsController {
   @Post()
   async createProduct(@Body() body: unknown) {
     const input = record(body);
-    const id = string(input.id, 'Product ID', 100);
+    const id = input.id === undefined ? randomUUID() : string(input.id, 'Product ID', 100);
     if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/.test(id)) throw new BadRequestException('Use letters, numbers, hyphens or underscores for the product ID');
     const product = { id, name: string(input.name, 'Product name', 120), url: webUrl(input.url, 'Product URL') };
     try {

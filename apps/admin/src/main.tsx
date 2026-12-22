@@ -1,3 +1,4 @@
+import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from './components/ui/alert-dialog';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from './components/ui/dialog';
 import { Copy, ImageIcon, LogOut, Megaphone, Package, Pencil, Plus, Replace, Upload } from 'lucide-react';
 import { Badge } from './components/ui/badge';
@@ -6,9 +7,9 @@ import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarInset, Si
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './components/ui/table';
 import { DeleteIconAction, EditableTableRow, EmptyState, StudioHeader } from './components/studio-ui';
 import { Button } from './components/ui/button';
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BrowserRouter, Link, Navigate, matchRoutes, useLocation, useNavigate } from 'react-router';
+import { createBrowserRouter, Link, Navigate, matchRoutes, RouterProvider, useBlocker, useLocation, useNavigate, type Location } from 'react-router';
 import type { StudioAsset, StudioBanner, StudioDraft, StudioProduct } from '@relay/contracts';
 import { ApiError, mediaUrl, request } from './api';
 import { BannerEditor } from './banner-editor';
@@ -23,19 +24,36 @@ const pages = {
 const pageNames = Object.keys(pages) as Page[];
 const newBannerPath = '/banners/new';
 const studioRoutes = [
-  ...pageNames.map((page) => ({ path: pages[page].path, page, editor: false })),
-  { path: newBannerPath, page: 'Banners', editor: true },
-  { path: '/banners/:bannerId', page: 'Banners', editor: true },
-] satisfies { path: string; page: Page; editor: boolean }[];
+  ...pageNames.map((page) => ({ path: pages[page].path, page, editor: false, canvas: false })),
+  { path: newBannerPath, page: 'Banners', editor: true, canvas: false },
+  { path: `${newBannerPath}/canvas`, page: 'Banners', editor: true, canvas: true },
+  { path: '/banners/:bannerId', page: 'Banners', editor: true, canvas: false },
+  { path: '/banners/:bannerId/canvas', page: 'Banners', editor: true, canvas: true },
+] satisfies { path: string; page: Page; editor: boolean; canvas: boolean }[];
 
-function bannerPath(id: string) {
-  return `/banners/${encodeURIComponent(id)}`;
+function bannerPath(id: string | undefined, canvas = false) {
+  const path = id === undefined ? newBannerPath : `/banners/${encodeURIComponent(id)}`;
+  return canvas ? `${path}/canvas` : path;
 }
 
-type EditorLocationState = { fromBannerList?: boolean; editorKey?: string };
+type EditorLocationState = { fromBannerList?: boolean; fromBannerEditor?: boolean; editorKey?: string };
+
+function bannerRoute(location: Location) {
+  const match = matchRoutes(studioRoutes, location)?.[0];
+  const state = location.state as EditorLocationState | null;
+  const editorKey = match?.route.editor ? state?.editorKey ?? match.params.bannerId ?? location.key : undefined;
+  return { match, state, editorKey };
+}
+
+function pendingNumberEdit() {
+  const input = document.activeElement;
+  return input instanceof HTMLInputElement && input.hasAttribute('data-pending-banner-edit') ? input : undefined;
+}
+
 const blankProduct = { id: '', name: '', url: '' };
 const acceptedImages = 'image/png,image/jpeg,image/webp,image/gif';
 const sessionKey = 'relay-studio-session';
+const savedDraftKey = (key: string) => `relay-studio-saved-draft:${key}`;
 
 function Login({ signedIn }: { signedIn: (token: string) => void }) {
   const [password, setPassword] = useState('');
@@ -100,19 +118,45 @@ function StudioSidebar({ page, busy, signOut }: {
 function Studio({ token, signedOut }: { token: string; signedOut: () => void }) {
   const location = useLocation();
   const navigate = useNavigate();
-  const match = matchRoutes(studioRoutes, location)?.[0];
+  const { match, state: editorState, editorKey } = bannerRoute(location);
   const page = match?.route.page ?? 'Banners';
-  const bannerId = match?.params.bannerId;
-  const editorState = location.state as EditorLocationState | null;
-  const editorKey = editorState?.editorKey ?? bannerId ?? 'new';
-  const [canvasEditorKey, setCanvasEditorKey] = useState<string>();
-  const isEditor = !!match?.route.editor;
-  useLayoutEffect(() => { setCanvasEditorKey(undefined); }, [editorKey, isEditor]);
-  const activeLocation = useRef(location.key);
-  useLayoutEffect(() => {
-    activeLocation.current = location.key;
-    return () => { activeLocation.current = ''; };
-  }, [location.key]);
+  const routeBannerId = match?.params.bannerId;
+  const canvasOpen = !!match?.route.canvas;
+  const bannerId = routeBannerId ?? (editorKey && editorKey !== 'default'
+    ? sessionStorage.getItem(savedDraftKey(editorKey)) ?? undefined : undefined);
+  const [dirty, setDirty] = useState(false);
+  const blocker = useBlocker(({ nextLocation }) => {
+    if (!editorKey) return false;
+    const pending = pendingNumberEdit();
+    if (bannerRoute(nextLocation).editorKey === editorKey) {
+      pending?.blur();
+      return false;
+    }
+    return dirty || !!pending;
+  });
+
+  useEffect(() => {
+    if (editorKey && bannerId && !routeBannerId) {
+      void navigate(bannerPath(bannerId, canvasOpen), { replace: true, state: { ...editorState, editorKey } });
+    } else if (editorKey === 'default' && !routeBannerId) {
+      // A directly opened new draft needs its own identity in browser history.
+      void navigate(bannerPath(undefined, canvasOpen), {
+        replace: true,
+        state: { ...editorState, editorKey: crypto.randomUUID() },
+      });
+    }
+  }, [editorKey, bannerId, routeBannerId, canvasOpen, editorState, navigate]);
+
+  useEffect(() => {
+    if (!editorKey) return;
+    function warnBeforeUnload(event: BeforeUnloadEvent) {
+      if (!dirty && !pendingNumberEdit()) return;
+      event.preventDefault();
+      event.returnValue = true;
+    }
+    window.addEventListener('beforeunload', warnBeforeUnload);
+    return () => window.removeEventListener('beforeunload', warnBeforeUnload);
+  }, [dirty, editorKey]);
   const [products, setProducts] = useState<StudioProduct[]>([]);
   const [banners, setBanners] = useState<StudioBanner[]>([]);
   const [assets, setAssets] = useState<StudioAsset[]>([]);
@@ -208,9 +252,9 @@ function Studio({ token, signedOut }: { token: string; signedOut: () => void }) 
     const path = id ? `banners/${encodeURIComponent(id)}` : 'banners';
     const result = await api<StudioBanner>(publish ? `${path}/publish` : path, publish || !id ? 'POST' : 'PUT', value);
     setBanners((current) => id ? current.map((item) => item.id === id ? result : item) : [...current, result]);
-    if (!id && activeLocation.current === location.key) {
-      // Preserve the editor instance through the first save, including save-and-translate.
-      void navigate(bannerPath(result.id), { replace: true, state: { ...editorState, editorKey } });
+    if (!id && editorKey) {
+      // The form's earlier history entry still points to /banners/new after a save from Canvas.
+      sessionStorage.setItem(savedDraftKey(editorKey), result.id);
     }
     return result;
   }
@@ -241,20 +285,48 @@ function Studio({ token, signedOut }: { token: string; signedOut: () => void }) 
 
   if (!match) return <Navigate to={pages.Banners.path} replace />;
 
-  const sidebar = <StudioSidebar page={page} busy={busy} signOut={() => void action(async () => {
-    await api('session', 'DELETE');
-    signedOut();
-  })} />;
+  const sidebar = <StudioSidebar page={page} busy={busy} signOut={() => {
+    if ((dirty || pendingNumberEdit()) && !window.confirm('Discard unsaved banner changes and sign out?')) return;
+    void action(async () => {
+      await api('session', 'DELETE');
+      signedOut();
+    });
+  }} />;
 
   if (match.route.editor) {
     const banner = banners.find(({ id }) => id === bannerId) ?? null;
-    const back = () => {
+    function back() {
       if (editorState?.fromBannerList) void navigate(-1);
       else void navigate(pages.Banners.path, { replace: true });
-    };
+    }
+    function setCanvasOpen(open: boolean) {
+      if (!open && editorState?.fromBannerEditor) {
+        void navigate(-1);
+        return;
+      }
+      void navigate(bannerPath(bannerId, open), {
+        replace: !open,
+        state: { ...editorState, editorKey, fromBannerEditor: open },
+      });
+    }
 
-    const canvasOpen = canvasEditorKey === editorKey;
     return <SidebarProvider>
+      <AlertDialog open={blocker.state === 'blocked'} onOpenChange={(open) => {
+        if (!open && blocker.state === 'blocked') blocker.reset();
+      }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Discard unsaved changes?</AlertDialogTitle>
+            <AlertDialogDescription>Your changes to this banner will be lost if you leave without saving.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep editing</AlertDialogCancel>
+            <Button variant="destructive" onClick={() => {
+              if (blocker.state === 'blocked') blocker.proceed();
+            }}>Discard changes</Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       {!canvasOpen && sidebar}
       <SidebarInset className="min-w-0">
         {loading ? <p role="status">Loading Studio…</p> :
@@ -264,7 +336,7 @@ function Studio({ token, signedOut }: { token: string; signedOut: () => void }) 
           </div> :
           <BannerEditor key={editorKey} banner={banner} products={products} assets={assets}
             upload={upload} save={saveBanner} translate={translateBanner} back={back} canvasOpen={canvasOpen}
-            setCanvasOpen={(open) => setCanvasEditorKey(open ? editorKey : undefined)} />}
+            setCanvasOpen={setCanvasOpen} onDirtyChange={setDirty} />}
       </SidebarInset>
     </SidebarProvider>;
   }
@@ -320,7 +392,7 @@ function Studio({ token, signedOut }: { token: string; signedOut: () => void }) 
             {page === 'Products' && <>
               {products.length ? <div className="overflow-hidden rounded-md border"><Table><TableHeader><TableRow><TableHead>Product</TableHead><TableHead>URL</TableHead><TableHead><span className="sr-only">Actions</span></TableHead></TableRow></TableHeader>
                 <TableBody>{products.map((product) => <EditableTableRow key={product.id} onEdit={() => openProduct(product, true)}>
-                  <TableCell><strong>{product.name}</strong><small className="block text-muted-foreground">{product.id}</small></TableCell><TableCell className="url">{product.url}</TableCell>
+                  <TableCell><strong>{product.name}</strong></TableCell><TableCell className="url">{product.url}</TableCell>
                   <TableCell className="w-0" data-row-actions><div className="flex justify-end gap-1">
                     <Button variant="ghost" size="icon-sm" aria-label={`Edit ${product.name}`} title="Edit product" disabled={busy} onClick={() => openProduct(product, true)}><Pencil /></Button>
                     <DeleteIconAction label={`Delete ${product.name}`} confirmLabel="Delete product and banners" disabled={busy}
@@ -377,13 +449,13 @@ function Studio({ token, signedOut }: { token: string; signedOut: () => void }) 
             if (busy) return;
             void action(async () => {
               const { existing, product } = productForm;
-              const saved = await api<StudioProduct>(existing ? `products/${encodeURIComponent(product.id)}` : 'products', existing ? 'PUT' : 'POST', product);
+              const saved = await api<StudioProduct>(existing ? `products/${encodeURIComponent(product.id)}` : 'products', existing ? 'PUT' : 'POST', { name: product.name, url: product.url });
               setProducts((current) => [...current.filter(({ id }) => id !== saved.id), saved].sort((a, b) => a.name.localeCompare(b.name)));
               setProductForm(null);
             });
           }}>
-            {([['id', 'Product ID'], ['name', 'Name'], ['url', 'Product URL']] as const).map(([field, label]) => <label key={field} className="field">{label}
-              <Input required type={field === 'url' ? 'url' : 'text'} disabled={busy || (field === 'id' && productForm.existing)} value={productForm.product[field]} onChange={(event) => setProductForm({
+            {([['name', 'Name'], ['url', 'Product URL']] as const).map(([field, label]) => <label key={field} className="field">{label}
+              <Input required type={field === 'url' ? 'url' : 'text'} disabled={busy} value={productForm.product[field]} onChange={(event) => setProductForm({
                 ...productForm, product: { ...productForm.product, [field]: event.target.value },
               })} />
             </label>)}
@@ -449,4 +521,5 @@ function App() {
   }} />;
 }
 
-createRoot(document.getElementById('root')!).render(<BrowserRouter><App /></BrowserRouter>);
+const router = createBrowserRouter([{ path: '*', element: <App /> }]);
+createRoot(document.getElementById('root')!).render(<RouterProvider router={router} />);

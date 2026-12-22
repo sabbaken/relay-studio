@@ -40,6 +40,10 @@ export function newDraft(product?: StudioProduct): StudioDraft {
   return { ...value, draft: { ...value.draft, layers } };
 }
 
+function draftSnapshot({ targetProductId, format, draft }: StudioDraft) {
+  return JSON.stringify({ targetProductId, format, draft });
+}
+
 interface Props {
   banner: StudioBanner | null;
   products: StudioProduct[];
@@ -50,14 +54,27 @@ interface Props {
   back: () => void;
   canvasOpen: boolean;
   setCanvasOpen: (open: boolean) => void;
+  onDirtyChange: (dirty: boolean) => void;
 }
 
-export function BannerEditor({ banner, products, assets, upload, save, translate, back, canvasOpen, setCanvasOpen }: Props) {
+export function BannerEditor({ banner, products, assets, upload, save, translate, back, canvasOpen, setCanvasOpen, onDirtyChange }: Props) {
   const [value, setValue] = useState<StudioDraft>(() => {
     const initial = banner ?? newDraft(products[0]);
     const layers = unlinkTemplateCopy(initial.draft, initial.draft.layers ?? legacyLayers(initial));
     return { ...initial, draft: { ...initial.draft, layers } };
   });
+  const [savedValue, setSavedValue] = useState(() => draftSnapshot(value));
+  const dirty = draftSnapshot(value) !== savedValue;
+  useLayoutEffect(() => {
+    onDirtyChange(dirty);
+    return () => onDirtyChange(false);
+  }, [dirty, onDirtyChange]);
+
+  function acceptSaved(saved: StudioBanner) {
+    setValue(saved);
+    setSavedValue(draftSnapshot(saved));
+  }
+
   const draftScroll = useRef<number | null>(null);
   useLayoutEffect(() => {
     if (canvasOpen) {
@@ -142,7 +159,7 @@ export function BannerEditor({ banner, products, assets, upload, save, translate
 
   async function commit(publish: boolean) {
     await perform(async () => {
-      setValue(await save(value, publish));
+      acceptSaved(await save(value, publish));
       setNotice(publish ? 'Banner published' : 'Draft saved');
     });
   }
@@ -152,8 +169,8 @@ export function BannerEditor({ banner, products, assets, upload, save, translate
       setNotice('Generating translations…');
       try {
         const saved = await save(value, false);
-        setValue(saved);
-        setValue(await translate(saved.id, target));
+        acceptSaved(saved);
+        acceptSaved(await translate(saved.id, target));
         setNotice(target ? 'Translation regenerated' : 'Translations generated');
       } catch (reason) {
         setNotice('');
