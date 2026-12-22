@@ -96,6 +96,9 @@ export function BannerEditor({ banner, products, assets, upload, save, translate
   const [selectedLocale, setSelectedLocale] = useState<BannerContent['sourceLocale'] | null>(null);
   const [translationDialogOpen, setTranslationDialogOpen] = useState(false);
   const [translationLocales, setTranslationLocales] = useState<SupportedLocale[]>([]);
+  const allTranslationLocales = supportedLocales.filter(({ code }) => code !== draft.sourceLocale).map(({ code }) => code);
+  const allSelected = translationLocales.length === allTranslationLocales.length;
+  const someSelected = translationLocales.length > 0 && !allSelected;
   const { draft, format, targetProductId } = value;
   const locale = selectedLocale ?? draft.sourceLocale;
   const canTranslate = !!targetProductId && draft.layers?.some((layer) => (layer.kind === 'text' || layer.kind === 'button') && layer.text.trim());
@@ -373,6 +376,19 @@ export function BannerEditor({ banner, products, assets, upload, save, translate
           <DialogTitle>Generate translations</DialogTitle>
           <DialogDescription id="translation-dialog-description">Choose the languages to regenerate. Existing translations for selected languages will be replaced.</DialogDescription>
         </DialogHeader>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
+            <input type="checkbox" checked={allSelected} ref={(element) => {
+              if (element) element.indeterminate = someSelected;
+            }} onChange={() => setTranslationLocales(allSelected ? [] : allTranslationLocales)} />
+            Select all languages
+          </label>
+          <Button type="button" size="sm" variant="outline" onClick={() => setTranslationLocales(allTranslationLocales.filter((code) =>
+            draft.translations[code] == null && !draft.layers?.some((layer) =>
+              (layer.kind === 'text' || layer.kind === 'button') && layer.localizedText?.[code] !== undefined)))}>
+            Select without translation
+          </Button>
+        </div>
         <div className="grid max-h-[50vh] grid-cols-2 gap-2 overflow-y-auto sm:grid-cols-3">
           {supportedLocales.filter(({ code }) => code !== draft.sourceLocale).map(({ code, name }) => (
             <label key={code} className="flex cursor-pointer items-center gap-2 rounded-md border p-2 text-sm">
