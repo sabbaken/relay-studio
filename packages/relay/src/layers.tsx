@@ -26,7 +26,11 @@ export function BannerLayers({ banner, className, element, onClick }: {
       const url = layer.assetId ? banner.layerAssets?.[layer.assetId] : undefined;
       const text = layerText(layer, banner.copy);
       const layout = buttonContentLayout(layer);
-      const content = layer.kind === 'image' ?
+      const content = layer.kind === 'rectangle' || layer.kind === 'ellipse' ?
+        <div aria-hidden="true" style={{
+          width: '100%', height: '100%', background: layer.fill,
+          borderRadius: layer.kind === 'ellipse' ? '50%' : px(layer.radius),
+        }} /> : layer.kind === 'image' ?
         (url && <img src={url} alt={layer.alt} draggable={false} style={{
           display: 'block', width: '100%', height: '100%', objectFit: layer.fit, borderRadius: px(layer.radius),
         }} />) :

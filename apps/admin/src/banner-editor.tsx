@@ -92,7 +92,7 @@ export function BannerEditor({ banner, products, assets, upload, save, translate
   const [selectedLocale, setSelectedLocale] = useState<BannerContent['sourceLocale'] | null>(null);
   const { draft, format, targetProductId } = value;
   const locale = selectedLocale ?? draft.sourceLocale;
-  const canTranslate = !!targetProductId && draft.layers?.some((layer) => layer.kind !== 'image' && layer.text.trim());
+  const canTranslate = !!targetProductId && draft.layers?.some((layer) => (layer.kind === 'text' || layer.kind === 'button') && layer.text.trim());
 
   function previewImage(id: string | null) {
     return id ? mediaUrl(id, assets.find((asset) => asset.id === id)?.revision) : null;
@@ -199,6 +199,23 @@ export function BannerEditor({ banner, products, assets, upload, save, translate
 
   const previewLocales = supportedLocales.filter(({ code }) => code === draft.sourceLocale ||
     draft.translations[code] != null || draft.layers?.some((layer) => layer.localizedText?.[code] !== undefined));
+  function removeLocalization(code: SupportedLocale) {
+    if (code === draft.sourceLocale) return;
+    const translations = { ...draft.translations };
+    delete translations[code];
+    update({
+      translations,
+      layers: draft.layers?.map((layer) => {
+        if (!layer.localizedText || !Object.hasOwn(layer.localizedText, code)) return layer;
+        const localizedText = { ...layer.localizedText };
+        delete localizedText[code];
+        return { ...layer, localizedText };
+      }),
+    });
+    setSelectedLocale(null);
+    setNotice('Localization removed from draft');
+  }
+
   const previewBanner = {
     ...draft, id: banner?.id ?? 'preview', format, targetProductId,
     copy: null, imageUrl: null, logoUrl: null,
@@ -257,7 +274,7 @@ export function BannerEditor({ banner, products, assets, upload, save, translate
                 <StudioSelect id="source-language" value={draft.sourceLocale} options={languageOptions} onChange={(sourceLocale) => {
                   if (sourceLocale === draft.sourceLocale) return;
                   update({ sourceLocale, layers: draft.layers?.map((layer) => {
-                    if (layer.kind === 'image') return layer;
+                    if (layer.kind !== 'text' && layer.kind !== 'button') return layer;
                     const localizedText = { ...layer.localizedText, [draft.sourceLocale]: layer.text };
                     delete localizedText[sourceLocale];
                     return { ...layer, localizedText, text: layerText(layer, null, sourceLocale) };
@@ -266,11 +283,14 @@ export function BannerEditor({ banner, products, assets, upload, save, translate
                 }} />
               </div>
               <div className="field"><label htmlFor="preview-language">Editing language</label>{languagePicker}</div>
+              {locale === draft.sourceLocale && <p>To remove the source language, choose another source language first.</p>}
               <div className="actions">
                 <Button variant="outline" disabled={!canTranslate} onClick={() => void generate()}>Generate translations</Button>
                 {locale !== draft.sourceLocale && <Button variant="outline" disabled={!canTranslate} onClick={() => void generate(locale)}>Translate this language</Button>}
+                {locale !== draft.sourceLocale && previewLocales.some(({ code }) => code === locale) &&
+                  <Button variant="outline" onClick={() => removeLocalization(locale)}>Remove localization</Button>}
               </div>
-              {draft.layers?.filter((layer) => layer.kind !== 'image').map((layer, index) => {
+              {draft.layers?.filter((layer) => layer.kind === 'text' || layer.kind === 'button').map((layer, index) => {
                 const fieldId = `localized-layer-${index}`;
                 return <div key={layer.id} className="field">
                   <label htmlFor={fieldId}>{layer.name || (layer.kind === 'button' ? 'Button text' : 'Text')}</label>

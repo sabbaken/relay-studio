@@ -44,13 +44,13 @@ function layers(value: unknown): BannerLayer[] {
     return {
       id,
       ...(layer.name === undefined ? {} : { name: string(layer.name, 'Layer name', 100, true) }),
-      kind: choice(layer.kind, ['image', 'button', 'text'], 'layer type'),
+      kind: choice(layer.kind, ['image', 'button', 'text', 'rectangle', 'ellipse'], 'layer type'),
       x: number(layer.x, -10000, 10000, 'X position'),
       y: number(layer.y, -10000, 10000, 'Y position'),
       width: number(layer.width, 1, 2000, 'width'),
       height: number(layer.height, 1, 2000, 'height'),
       rotation: number(layer.rotation, -360, 360, 'rotation'),
-      href: webUrl(layer.href, 'Layer URL', true),
+      href: layer.kind === 'rectangle' || layer.kind === 'ellipse' ? '' : webUrl(layer.href, 'Layer URL', true),
       text: string(layer.text, 'Layer text', 500, true),
       ...(layer.localizedText === undefined ? {} : { localizedText: localizedText(layer.localizedText) }),
       ...(layer.copyField === undefined ? {} : {

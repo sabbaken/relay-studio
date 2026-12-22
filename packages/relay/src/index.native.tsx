@@ -50,7 +50,13 @@ function NativeBannerLayer({ layer, banner, scale, width, onClick }: {
   const [measured, setMeasured] = useState({ width: 0, height: 0 });
   const uri = layer.assetId ? banner.layerAssets?.[layer.assetId] : undefined;
   const text = layerText(layer, banner.copy);
-  const content = layer.kind === 'image' ?
+  const shapeSize = Math.min(layer.width, layer.height);
+  const content = layer.kind === 'ellipse' ?
+    <View style={{
+      width: shapeSize * scale, height: shapeSize * scale, borderRadius: shapeSize * scale / 2,
+      backgroundColor: layer.fill, transformOrigin: 'top left',
+      transform: [{ scaleX: layer.width / shapeSize }, { scaleY: layer.height / shapeSize }],
+    }} /> : layer.kind === 'rectangle' ? null : layer.kind === 'image' ?
     (uri && <Image source={{ uri }} accessibilityLabel={layer.alt}
       resizeMode={layer.fit === 'fill' ? 'stretch' : layer.fit}
       style={{ width: '100%', height: '100%', borderRadius: layer.radius * scale }} />) :
@@ -65,6 +71,7 @@ function NativeBannerLayer({ layer, banner, scale, width, onClick }: {
     borderRadius: layer.radius * scale,
     paddingHorizontal: layer.kind === 'image' ? 0 : (layout?.paddingX ?? layer.padding) * scale,
     paddingVertical: layer.kind === 'image' ? 0 : (layout?.paddingY ?? layer.padding) * scale,
+    ...(layer.kind === 'rectangle' && { backgroundColor: layer.fill }),
     ...(layer.kind === 'button' && { backgroundColor: layer.fill, justifyContent: 'center' }),
   } satisfies ViewStyle;
   return <View pointerEvents={layer.href ? 'box-none' : 'none'} onLayout={layout ? (event) => {

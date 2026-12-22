@@ -50,7 +50,7 @@ export type LayerAnchor = keyof typeof layerAnchors;
 export interface BannerLayer {
   id: string;
   name?: string;
-  kind: 'text' | 'button' | 'image';
+  kind: 'text' | 'button' | 'image' | 'rectangle' | 'ellipse';
   x: number;
   y: number;
   width: number;

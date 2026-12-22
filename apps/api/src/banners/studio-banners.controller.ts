@@ -58,7 +58,7 @@ export class StudioBannersController {
       .map(({ code }) => code);
     if (!targets.length) throw new BadRequestException('Choose a supported translation language other than the source language');
     const copy = draft.translations[draft.sourceLocale];
-    const textLayers = draft.layers?.filter((layer) => layer.kind !== 'image' && !layer.copyField && layer.text.trim()) ?? [];
+    const textLayers = draft.layers?.filter((layer) => (layer.kind === 'text' || layer.kind === 'button') && !layer.copyField && layer.text.trim()) ?? [];
     const needsLegacyCopy = !draft.layers || draft.layers.some((layer) => layer.copyField);
     if (!textLayers.length && !(needsLegacyCopy && copy?.title && copy.buttonText)) {
       throw new BadRequestException(draft.layers ? 'Enter layer text in the source language' : 'Enter a headline and button text in the source language');

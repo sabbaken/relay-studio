@@ -56,11 +56,16 @@ test('canvas locales share geometry, assets and destinations and resolve their o
       color: '#ffffff', fill: '#18181b', fontFamily: 'sans-serif',
       fontSize: 13, bold: true, padding: 3, radius: 4, align: 'center', fit: 'contain',
     };
+    const shapes = [
+      { ...base, id: 'rectangle', kind: 'rectangle', text: '', href: '', fill: '#abcdef' },
+      { ...base, id: 'ellipse', kind: 'ellipse', text: '', href: '', fill: '#fedcba' },
+    ];
     const layers = [
       { ...base, id: 'ios', name: 'iosButton', kind: 'button', contentAnchor: 'bottom-right', paddingX: 8, text: 'iOS', href: 'https://example.com/ios' },
       { ...base, id: 'android', kind: 'button', x: 105, text: 'Android', href: 'https://example.com/android' },
       { ...base, id: 'chrome', kind: 'image', x: 8, y: 170, text: '', alt: 'Chrome Web Store',
         assetId: asset.id, href: 'https://example.com/chrome' },
+      ...shapes,
     ];
     const payload = {
       targetProductId: existing.targetProductId,
@@ -93,13 +98,24 @@ test('canvas locales share geometry, assets and destinations and resolve their o
     assert.deepEqual(polish.layers, [
       { ...expectedLayers[0], text: 'Otwórz na iOS' },
       { ...expectedLayers[1], text: 'Pobierz na Androida' },
-      expectedLayers[2],
+      ...expectedLayers.slice(2),
     ]);
     assert.deepEqual(polish.layerAssets, banner.layerAssets);
     assert.equal(new URL(banner.layerAssets[asset.id]).pathname, `/media/${asset.id}`);
     const markup = renderToStaticMarkup(React.createElement(BannerView, { banner }));
     assert.equal(markup.match(/<a /g).length, 3);
-    for (const layer of layers) assert.ok(markup.includes(`href="${layer.href}"`));
+    for (const layer of layers.filter(({ href }) => href)) assert.ok(markup.includes(`href="${layer.href}"`));
+    assert.ok(markup.includes('background:#abcdef'));
+    assert.ok(markup.includes('background:#fedcba;border-radius:50%'));
+    const polishOnly = {
+      ...draft, sourceLocale: 'pl',
+      layers: polish.layers,
+    };
+    assert.equal((await studio(path + '/publish', 'POST', { ...payload, draft: polishOnly })).status, 201);
+    const englishRequest = await fetch(origin + '/v1/banners?productId=product-a&format=square&locale=en');
+    const { banner: fallback } = await englishRequest.json();
+    assert.equal(fallback.locale, 'pl');
+    assert.deepEqual(fallback.layers, polish.layers);
     assert.ok(markup.includes('alt="Chrome Web Store"'));
     assert.ok(markup.includes('width:max-content'));
     assert.ok(markup.includes('translate(-100%, -100%)'));

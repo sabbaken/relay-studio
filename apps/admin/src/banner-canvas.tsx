@@ -5,9 +5,9 @@ import { CSS } from '@dnd-kit/utilities';
 import { useHotkeys, type Hotkey, type UseHotkeyDefinition } from '@tanstack/react-hotkeys';
 import { ContextMenu } from 'radix-ui';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
-import { Group, Image as CanvasImage, Layer, Line, Rect, Stage, Text, Transformer } from 'react-konva';
+import { Ellipse, Group, Image as CanvasImage, Layer, Line, Rect, Stage, Text, Transformer } from 'react-konva';
 import { bannerSizes, buttonContentLayout, layerAnchors, layerText, supportedLocales, type BannerContent, type BannerLayer, type LayerAnchor, type StudioAsset, type StudioDraft, type SupportedLocale } from '@relay/contracts';
-import { GripVertical, Hand, ImagePlus, Images, Link2, Minus, Plus, Redo2, Type, Undo2, X } from 'lucide-react';
+import { Circle, GripVertical, Hand, ImagePlus, Images, Link2, Minus, Plus, Redo2, Square, Type, Undo2, X } from 'lucide-react';
 import { Button } from './components/ui/button';
 import { Input } from './components/ui/input';
 import { Textarea } from './components/ui/textarea';
@@ -309,9 +309,10 @@ export function BannerCanvas({ size, background, layers, locale, sourceLocale, a
   function add(kind: BannerLayer['kind'], asset?: StudioAsset, position?: { x: number; y: number }) {
     if (layers.length >= 50) return;
     const offset = (layers.length % 8) * 8;
-    const height = Math.min(kind === 'image' ? 72 : 24, size.height - 4);
+    const height = Math.min(kind === 'image' ? 72 : kind === 'ellipse' || kind === 'rectangle' ? 48 : 24, size.height - 4);
     const layer = makeLayer(kind, {
-      x: 8 + offset, y: size.height === 25 ? 2 : 6 + offset, height,
+      x: 8 + offset, y: Math.min(size.height - height, size.height === 25 ? 2 : 6 + offset), height,
+      ...(kind === 'ellipse' && { width: height }),
       ...(asset && { assetId: asset.id, fit: 'contain' as const }),
     });
     if (position) {
@@ -391,6 +392,8 @@ export function BannerCanvas({ size, background, layers, locale, sourceLocale, a
         </> : <>
           <ContextMenu.Item disabled={layers.length >= 50} onSelect={() => add('text')}>Add text</ContextMenu.Item>
           <ContextMenu.Item disabled={layers.length >= 50} onSelect={() => add('button')}>Add button</ContextMenu.Item>
+          <ContextMenu.Item disabled={layers.length >= 50} onSelect={() => add('rectangle')}>Add rectangle</ContextMenu.Item>
+          <ContextMenu.Item disabled={layers.length >= 50} onSelect={() => add('ellipse')}>Add ellipse</ContextMenu.Item>
           <ContextMenu.Item disabled={layers.length >= 50} onSelect={() => add('image')}>Add image</ContextMenu.Item>
         </>}
       </ContextMenu.Content>
@@ -432,6 +435,8 @@ export function BannerCanvas({ size, background, layers, locale, sourceLocale, a
     {renderHeader(<div className="canvas-toolbar" inert={disabled}>
         <Button size="sm" variant="outline" disabled={layers.length >= 50} onClick={() => add('text')}><Type />Text</Button>
         <Button size="sm" variant="outline" disabled={layers.length >= 50} onClick={() => add('button')}><Link2 />Button</Button>
+        <Button size="sm" variant="outline" disabled={layers.length >= 50} onClick={() => add('rectangle')}><Square />Rectangle</Button>
+        <Button size="sm" variant="outline" disabled={layers.length >= 50} onClick={() => add('ellipse')}><Circle />Ellipse</Button>
         <Button ref={libraryTrigger} size="sm" variant="outline" aria-expanded={!!library}
           aria-controls={library ? 'canvas-image-library' : undefined}
           onClick={() => library ? closeLibrary() : openLibrary()}><Images />Image Library</Button>
@@ -529,10 +534,11 @@ export function BannerCanvas({ size, background, layers, locale, sourceLocale, a
                           patch(layer.id, { ...dimensions, x: limit(node.x(), -10000, 10000), y: limit(node.y(), -10000, 10000),
                             rotation: round(node.rotation() % 360) });
                         }}>
-                        <Rect width={width} height={height} cornerRadius={layer.radius}
-                          fill={layer.kind === 'button' ? layer.fill : 'transparent'} />
+                        {layer.kind === 'ellipse' ? <Ellipse x={width / 2} y={height / 2} radiusX={width / 2} radiusY={height / 2} fill={layer.fill} /> :
+                          <Rect width={width} height={height} cornerRadius={layer.radius}
+                            fill={layer.kind === 'button' || layer.kind === 'rectangle' ? layer.fill : 'transparent'} />}
                         {layer.kind === 'image' ? <ImageContent url={assetUrl(layer.assetId)} layer={layer} /> :
-                          <Text x={layout?.paddingX} y={layout?.paddingY}
+                          (layer.kind === 'text' || layer.kind === 'button') && <Text x={layout?.paddingX} y={layout?.paddingY}
                             width={layout?.textWidth ?? width} height={layout ? height - layout.paddingY * 2 : height}
                             text={layout ? buttonText(textFor(layer)) : textFor(layer)}
                             fontSize={layer.fontSize} fontFamily={layer.fontFamily} fontStyle={layer.bold ? 'bold' : 'normal'}
@@ -582,7 +588,8 @@ export function BannerCanvas({ size, background, layers, locale, sourceLocale, a
                   <SortableLayer id={layer.id} selected={layer.id === selectedId} select={() => select(layer.id)}
                     name={layer.kind === 'image' ? assets.find(({ id }) => id === layer.assetId)?.name ?? 'Image' :
                       layer.name || layer.text || layer.kind}>
-                    {layer.kind === 'image' ? <ImagePlus /> : layer.kind === 'button' ? <Link2 /> : <Type />}
+                    {layer.kind === 'image' ? <ImagePlus /> : layer.kind === 'button' ? <Link2 /> :
+                      layer.kind === 'rectangle' ? <Square /> : layer.kind === 'ellipse' ? <Circle /> : <Type />}
                   </SortableLayer>
                   {layerMenu(layer)}
                 </ContextMenu.Root>)}
@@ -653,9 +660,9 @@ export function BannerCanvas({ size, background, layers, locale, sourceLocale, a
               ['x', 'X', -10000, 10000], ['y', 'Y', -10000, 10000],
               ...(!selectedLayout ? [['width', 'Width', 1, 2000], ['height', 'Height', 1, 2000]] as const : []),
               ['rotation', 'Rotation', -360, 360],
-              ...(selected.kind !== 'image' ? [['fontSize', 'Font size', 1, 200], ['padding', selectedLayout ? 'Padding Y' : 'Padding', 0, 100]] as const : []),
+              ...((selected.kind === 'text' || selected.kind === 'button') ? [['fontSize', 'Font size', 1, 200], ['padding', selectedLayout ? 'Padding Y' : 'Padding', 0, 100]] as const : []),
               ...(selectedLayout ? [['paddingX', 'Padding X', 0, 100]] as const : []),
-              ...(selected.kind !== 'text' ? [['radius', 'Corners', 0, 100]] as const : []),
+              ...(selected.kind !== 'text' && selected.kind !== 'ellipse' ? [['radius', 'Corners', 0, 100]] as const : []),
             ] as const).map(([field, label, min, max]) => <label key={field}>{label}
               <NumberField key={`${selected.id}-${field}`} value={selected[field] ?? selected.padding} min={min} max={max}
                 onChange={(value) => patch(selected.id, { [field]: value })} />
@@ -679,7 +686,8 @@ export function BannerCanvas({ size, background, layers, locale, sourceLocale, a
             <label>Image fit<select value={selected.fit} onChange={(event) => patch(selected.id, { fit: event.target.value as BannerLayer['fit'] })}>
               <option value="contain">Fit</option><option value="cover">Crop</option><option value="fill">Stretch</option>
             </select></label>
-          </> : <>
+          </> : selected.kind === 'rectangle' || selected.kind === 'ellipse' ?
+            <label>Fill<Input type="color" value={selected.fill} onChange={(event) => patch(selected.id, { fill: event.target.value })} /></label> : <>
             <label htmlFor="layer-copy">Text · {language}</label>
             <Textarea id="layer-copy" value={textFor(selected)} maxLength={500}
               onChange={(event) => {
@@ -698,8 +706,8 @@ export function BannerCanvas({ size, background, layers, locale, sourceLocale, a
             </div>
             <label className="canvas-snap"><input type="checkbox" checked={selected.bold} onChange={(event) => patch(selected.id, { bold: event.target.checked })} /> Bold</label>
           </>}
-          <label>Link URL<Input type="url" placeholder="https://" value={selected.href} maxLength={2048}
-            onChange={(event) => patch(selected.id, { href: event.target.value })} /></label>
+          {selected.kind !== 'rectangle' && selected.kind !== 'ellipse' && <label>Link URL<Input type="url" placeholder="https://" value={selected.href} maxLength={2048}
+            onChange={(event) => patch(selected.id, { href: event.target.value })} /></label>}
         </> : <label>Background color<Input type="color" value={background}
           onChange={(event) => commit(layers, event.target.value)} /></label>}
       </aside>
