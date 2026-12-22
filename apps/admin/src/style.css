@@ -147,6 +147,15 @@ input[type=color] { padding: 3px 5px; }
 .canvas-layers.fields, .canvas-inspector.fields { align-content: start; gap: 12px; padding: 14px 12px; min-width: 0; }
 .canvas-layers h2, .canvas-inspector h2 { font-size: 13px; font-weight: 650; }
 .canvas-property-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.canvas-alignment { display: flex; width: fit-content; max-width: 100%; }
+.canvas-alignment button { flex: 0 1 32px; min-width: 24px; }
+.canvas-alignment button:not(:first-child) { margin-left: -1px; border-start-start-radius: 0; border-end-start-radius: 0; }
+.canvas-alignment button:not(:last-child) { border-start-end-radius: 0; border-end-end-radius: 0; }
+.canvas-alignment button:focus-visible { z-index: 1; }
+.canvas-format-toggle[data-state=on] { background: var(--primary); color: var(--primary-foreground); }
+.canvas-color-field { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 4px; }
+.canvas-color-field input[type=color] { padding: 2px; cursor: pointer; }
+.canvas-color-field input[type=text] { padding-inline: 3px; font-size: 13px; }
 .canvas-inspector select { width: 100%; min-height: 34px; border: 1px solid var(--border); border-radius: 6px; padding: 3px; font-size: 13px; }
 .canvas-layer-list { display: grid; align-content: start; gap: 2px; min-height: 0; overflow: auto; }
 .canvas-layer-row { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 2px; min-width: 0; }

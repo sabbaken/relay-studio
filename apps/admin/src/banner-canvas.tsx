@@ -3,14 +3,20 @@ import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, us
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { useHotkeys, type Hotkey, type UseHotkeyDefinition } from '@tanstack/react-hotkeys';
-import { ContextMenu } from 'radix-ui';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
+import { ContextMenu, Toggle, ToggleGroup } from 'radix-ui';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { Ellipse, Group, Image as CanvasImage, Layer, Line, Rect, Stage, Text, Transformer } from 'react-konva';
 import { bannerSizes, buttonContentLayout, layerAnchors, layerText, supportedLocales, type BannerContent, type BannerLayer, type LayerAnchor, type StudioAsset, type StudioDraft, type SupportedLocale } from '@relay/contracts';
-import { Circle, GripVertical, Hand, ImagePlus, Images, Link2, Minus, Plus, Redo2, Square, Type, Undo2, X } from 'lucide-react';
+import { AlignCenter, AlignLeft, AlignRight, Bold, Circle, GripVertical, Hand, ImagePlus, Images, Link2, Minus, Plus, Redo2, Square, Type, Undo2, X } from 'lucide-react';
 import { Button } from './components/ui/button';
 import { Input } from './components/ui/input';
 import { Textarea } from './components/ui/textarea';
+
+const textAlignments = [
+  { value: 'left', label: 'Align left', Icon: AlignLeft },
+  { value: 'center', label: 'Align center', Icon: AlignCenter },
+  { value: 'right', label: 'Align right', Icon: AlignRight },
+] as const;
 
 const libraryDragType = 'application/x-relay-studio-image';
 
@@ -417,9 +423,13 @@ export function BannerCanvas({ size, background, layers, locale, sourceLocale, a
     { hotkey: 'Escape', callback: () => select(undefined), options: selectionHotkeys },
     ...Object.entries(directions).flatMap(([key, [x, y]]) => [1, 10].map((distance) => ({
       hotkey: (distance === 1 ? key : `Shift+${key}`) as Hotkey,
-      options: { enabled: !!selected, requireReset: false },
-      callback: () => {
-        if (selected) patch(selected.id, {
+      options: { enabled: !!selected, requireReset: false, preventDefault: false, stopPropagation: false },
+      callback: (event: KeyboardEvent) => {
+        if (event.target instanceof Element && event.target.closest('.canvas-alignment')) return;
+        if (!selected) return;
+        event.preventDefault();
+        event.stopPropagation();
+        patch(selected.id, {
           x: limit(selected.x + x * distance, -10000, 10000),
           y: limit(selected.y + y * distance, -10000, 10000),
         });
@@ -687,7 +697,7 @@ export function BannerCanvas({ size, background, layers, locale, sourceLocale, a
               <option value="contain">Fit</option><option value="cover">Crop</option><option value="fill">Stretch</option>
             </select></label>
           </> : selected.kind === 'rectangle' || selected.kind === 'ellipse' ?
-            <label>Fill<Input type="color" value={selected.fill} onChange={(event) => patch(selected.id, { fill: event.target.value })} /></label> : <>
+            <ColorField key={`${selected.id}-fill`} label="Fill" value={selected.fill} onChange={(value) => patch(selected.id, { fill: value })} /> : <>
             <label htmlFor="layer-copy">Text · {language}</label>
             <Textarea id="layer-copy" value={textFor(selected)} maxLength={500}
               onChange={(event) => {
@@ -698,18 +708,33 @@ export function BannerCanvas({ size, background, layers, locale, sourceLocale, a
               <label>Font<select value={selected.fontFamily} onChange={(event) => patch(selected.id, { fontFamily: event.target.value as BannerLayer['fontFamily'] })}>
                 <option value="sans-serif">Sans serif</option><option value="serif">Serif</option><option value="monospace">Monospace</option>
               </select></label>
-              <label>Alignment<select value={selected.align} onChange={(event) => patch(selected.id, { align: event.target.value as BannerLayer['align'] })}>
-                <option value="left">Left</option><option value="center">Center</option><option value="right">Right</option>
-              </select></label>
-              <label>Text color<Input type="color" value={selected.color} onChange={(event) => patch(selected.id, { color: event.target.value })} /></label>
-              {selected.kind === 'button' && <label>Fill<Input type="color" value={selected.fill} onChange={(event) => patch(selected.id, { fill: event.target.value })} /></label>}
+              <div className="field">
+                <span>Alignment</span>
+                <ToggleGroup.Root className="canvas-alignment" type="single" orientation="horizontal" aria-label="Alignment"
+                  value={selected.align} onValueChange={(value) => {
+                    const alignment = textAlignments.find((alignment) => alignment.value === value);
+                    if (alignment) patch(selected.id, { align: alignment.value });
+                  }}>
+                  {textAlignments.map(({ value, label, Icon }) => <ToggleGroup.Item key={value} asChild value={value}>
+                    <Button type="button" className="canvas-format-toggle" variant="outline" size="icon-sm" aria-label={label} title={label}>
+                      <Icon />
+                    </Button>
+                  </ToggleGroup.Item>)}
+                </ToggleGroup.Root>
+              </div>
+              <ColorField key={`${selected.id}-color`} label="Text color" value={selected.color} onChange={(value) => patch(selected.id, { color: value })} />
+              {selected.kind === 'button' && <ColorField key={`${selected.id}-fill`} label="Fill" value={selected.fill} onChange={(value) => patch(selected.id, { fill: value })} />}
             </div>
-            <label className="canvas-snap"><input type="checkbox" checked={selected.bold} onChange={(event) => patch(selected.id, { bold: event.target.checked })} /> Bold</label>
+            <Toggle.Root asChild pressed={selected.bold} onPressedChange={(bold) => patch(selected.id, { bold })}>
+              <Button type="button" className="canvas-format-toggle" variant="outline" size="icon-sm" aria-label="Bold" title="Bold">
+                <Bold />
+              </Button>
+            </Toggle.Root>
           </>}
           {selected.kind !== 'rectangle' && selected.kind !== 'ellipse' && <label>Link URL<Input type="url" placeholder="https://" value={selected.href} maxLength={2048}
             onChange={(event) => patch(selected.id, { href: event.target.value })} /></label>}
-        </> : <label>Background color<Input type="color" value={background}
-          onChange={(event) => commit(layers, event.target.value)} /></label>}
+        </> : <ColorField label="Background color" value={background}
+          onChange={(value) => commit(layers, value)} />}
       </aside>
     </div>
   </div>;
@@ -748,4 +773,38 @@ function NumberField({ value, min, max, onChange }: { value: number; min: number
       }
       setDraft(undefined);
     }} onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }} />;
+}
+
+function normalizeHex(value: string) {
+  const hex = value.trim().replace(/^#/, '').toLowerCase();
+  if (/^[0-9a-f]{6}$/.test(hex)) return `#${hex}`;
+  if (/^[0-9a-f]{3}$/.test(hex)) return `#${Array.from(hex, (digit) => digit.repeat(2)).join('')}`;
+}
+
+function ColorField({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
+  const id = useId();
+  const [draft, setDraft] = useState<string>();
+  const next = draft === undefined ? undefined : normalizeHex(draft);
+
+  return <div className="field">
+    <label htmlFor={id}>{label}</label>
+    <div className="canvas-color-field">
+      <Input type="color" aria-label={`Choose ${label.toLowerCase()}`} value={normalizeHex(value) ?? value}
+        onChange={(event) => onChange(event.target.value)} />
+      <Input id={id} type="text" value={draft ?? value} placeholder="#rrggbb" spellCheck={false} autoComplete="off"
+        aria-invalid={draft !== undefined && next === undefined}
+        data-pending-banner-edit={next !== undefined && next !== value ? '' : undefined}
+        onChange={(event) => setDraft(event.target.value)}
+        onBlur={() => {
+          if (next !== undefined && next !== value) onChange(next);
+          setDraft(undefined);
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') {
+            event.preventDefault();
+            event.currentTarget.blur();
+          }
+        }} />
+    </div>
+  </div>;
 }

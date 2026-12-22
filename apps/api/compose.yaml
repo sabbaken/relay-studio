@@ -30,6 +30,10 @@ services:
       - "127.0.0.1:${RELAY_API_PORT:?Set RELAY_API_PORT in .env}:3000"
     volumes:
       - ./relay-data:/data
+    networks:
+      proxy:
+        aliases:
+          - relay-api-1
     healthcheck:
       test:
         - CMD
@@ -44,3 +48,7 @@ services:
       timeout: 5s
       retries: 3
       start_period: 15s
+
+networks:
+  proxy:
+    external: true
