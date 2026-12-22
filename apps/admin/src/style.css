@@ -63,7 +63,10 @@
 .editor-fields { display: grid; gap: 16px; }
 .colors { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
 input[type=color] { padding: 3px 5px; }
-.preview { position: sticky; top: 16px; padding: 16px; gap: 12px; }
+.banner-editor-header { position: sticky; top: 0; z-index: 10; background: var(--background); }
+.preview { padding: 16px; gap: 16px; }
+.preview-language { display: grid; min-width: 0; gap: 6px; }
+.preview-language h3 { font-size: 14px; font-weight: 500; }
 .preview-area { @apply overflow-x-auto rounded-md bg-muted p-3; }
 .preview-frame { margin-inline: auto; }
 .preview-frame > a { height: 100%; }
@@ -76,37 +79,30 @@ input[type=color] { padding: 3px 5px; }
 .asset { display: grid; gap: 9px; padding: 10px; text-align: left; min-width: 0; overflow-wrap: anywhere; }
 .asset img { @apply h-28 w-full rounded-md bg-muted object-contain; }
 
-@media (max-width: 950px) {
+@media (max-width: 1120px) {
   .editor-grid { grid-template-columns: minmax(0, 1fr); }
-  .preview { position: static; grid-row: 1; }
+  .preview { grid-row: 1; }
 }
 
 .design-editor { display: flex; flex-direction: column; min-height: 100dvh; }
 .design-editor > header { flex: none; background: var(--background); }
-.design-language { display: flex; align-items: center; gap: 8px; font-size: 13px; }
-.design-language label { color: var(--muted-foreground); }
-.design-language button { height: 32px; }
+.studio-header-center { display: flex; justify-content: center; min-width: 0; }
 .design-feedback { padding: 8px 16px; border-bottom: 1px solid var(--border); }
 .design-feedback :is(.notice, .error) { margin: 0; padding-block: 6px; overflow-wrap: anywhere; }
-.design-settings.fields { padding: 0; }
-.design-body { min-width: 0; flex: 1; display: flex; }
 .canvas-editor {
   display: grid;
   grid-template-columns: minmax(170px, 220px) minmax(0, 1fr) minmax(235px, 280px);
-  grid-template-rows: auto minmax(0, 1fr);
-  grid-template-areas: "tools tools tools" "layers artboard inspector";
+  flex: 1;
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-areas: "layers artboard inspector";
   width: 100%;
 }
 .canvas-toolbar {
-  grid-area: tools;
   display: flex;
   justify-content: center;
   align-items: center;
   flex-wrap: wrap;
   gap: 4px;
-  min-height: 46px;
-  padding: 6px 12px;
-  border-bottom: 1px solid var(--border);
 }
 .canvas-snap, .fields .canvas-snap { display: flex; align-items: center; gap: 6px; font-size: 13px; }
 .canvas-toolbar .canvas-snap { margin-left: 8px; }
@@ -114,23 +110,35 @@ input[type=color] { padding: 3px 5px; }
 .canvas-main {
   grid-area: artboard;
   min-width: 0;
-  display: grid;
-  grid-template-rows: minmax(240px, 1fr) auto;
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
   background: #e9ebee;
 }
+.canvas-surround, .canvas-viewport { position: absolute; inset: 0; }
 .canvas-surround {
-  display: grid;
-  align-items: center;
-  padding: clamp(8px, 3vw, 36px);
-  min-width: 0;
   background: radial-gradient(circle, #c8cbd0 1px, transparent 1px);
   background-size: 16px 16px;
 }
-.canvas-viewport { min-width: 0; outline: none; }
-.canvas-viewport:focus-visible { outline: 2px solid #2563eb; outline-offset: 3px; }
-.canvas-viewport .konvajs-content { margin: auto; }
+.canvas-viewport { outline: none; touch-action: none; }
+.canvas-viewport:focus-visible { outline: 2px solid #2563eb; outline-offset: -2px; }
+.canvas-viewport[data-hand=true] { cursor: grab; }
+.canvas-viewport[data-panning=true] { cursor: grabbing; }
 .canvas-meta { font-size: 12px; color: var(--muted-foreground); }
-.canvas-size { padding: 8px 14px; border-top: 1px solid #d5d8de; font-variant-numeric: tabular-nums; }
+.canvas-view-controls {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--background);
+  box-shadow: 0 2px 6px #0002;
+  font-variant-numeric: tabular-nums;
+}
 .canvas-layers { grid-area: layers; border-right: 1px solid var(--border); }
 .canvas-inspector { grid-area: inspector; border-left: 1px solid var(--border); }
 .canvas-layers.fields, .canvas-inspector.fields { align-content: start; gap: 12px; padding: 14px 12px; min-width: 0; }
@@ -148,15 +156,23 @@ input[type=color] { padding: 3px 5px; }
 
 @media (min-width: 1000px) {
   .design-editor { height: 100dvh; }
-  .design-body { min-height: 0; }
-  .canvas-main { overflow: auto; }
+  .canvas-editor { min-height: 0; }
   .canvas-layers, .canvas-inspector { overflow: auto; }
+}
+@media (min-width: 850px) {
+  .design-editor > .studio-header {
+    display: grid;
+    grid-template-columns: minmax(max-content, 1fr) max-content minmax(max-content, 1fr);
+  }
+}
+@media (max-width: 849px) {
+  .studio-header-center { order: 1; width: 100%; }
 }
 @media (max-width: 999px) {
   .canvas-editor {
     grid-template-columns: minmax(150px, 1fr) minmax(235px, 1.4fr);
-    grid-template-rows: auto auto minmax(180px, 1fr);
-    grid-template-areas: "tools tools" "artboard artboard" "layers inspector";
+    grid-template-rows: clamp(240px, 48dvh, 500px) minmax(180px, 1fr);
+    grid-template-areas: "artboard artboard" "layers inspector";
   }
   .canvas-layers.fields, .canvas-inspector.fields { border-top: 1px solid var(--border); }
   .canvas-inspector { border-left: 0; }
@@ -165,13 +181,11 @@ input[type=color] { padding: 3px 5px; }
 @media (max-width: 490px) {
   .canvas-editor {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto auto auto minmax(110px, 1fr);
-    grid-template-areas: "tools" "artboard" "layers" "inspector";
+    grid-template-rows: clamp(220px, 42dvh, 420px) auto minmax(110px, 1fr);
+    grid-template-areas: "artboard" "layers" "inspector";
   }
-  .canvas-main { grid-template-rows: minmax(150px, 1fr) auto; }
   .canvas-layers { border-right: 0; }
   .canvas-layer-list { max-height: 144px; }
-  .design-language label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 
 .canvas-preview-link { position: relative; }

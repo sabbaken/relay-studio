@@ -5,7 +5,7 @@ import { Input } from './components/ui/input';
 import { Textarea } from './components/ui/textarea';
 import { StudioHeader, StudioSelect } from './components/studio-ui';
 import { Button } from './components/ui/button';
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { bannerFormats, bannerSizes, layerText, localizeLayers, type BannerLayer, supportedLocales, type BannerContent, type StudioAsset, type StudioBanner, type StudioDraft, type StudioProduct, type SupportedLocale } from '@relay/contracts';
 import { BannerView } from '@sabbaken/relay';
 import { mediaUrl } from './api';
@@ -48,15 +48,31 @@ interface Props {
   save: (value: StudioDraft, publish: boolean) => Promise<StudioBanner>;
   translate: (id: string, locale?: BannerContent['sourceLocale']) => Promise<StudioBanner>;
   back: () => void;
+  canvasOpen: boolean;
+  setCanvasOpen: (open: boolean) => void;
 }
 
-export function BannerEditor({ banner, products, assets, upload, save, translate, back }: Props) {
+export function BannerEditor({ banner, products, assets, upload, save, translate, back, canvasOpen, setCanvasOpen }: Props) {
   const [value, setValue] = useState<StudioDraft>(() => {
     const initial = banner ?? newDraft(products[0]);
     const layers = unlinkTemplateCopy(initial.draft, initial.draft.layers ?? legacyLayers(initial));
     return { ...initial, draft: { ...initial.draft, layers } };
   });
-  const [canvasOpen, setCanvasOpen] = useState(false);
+  const draftScroll = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    if (canvasOpen) {
+      window.scrollTo(0, 0);
+    } else if (draftScroll.current !== null) {
+      window.scrollTo(0, draftScroll.current);
+      draftScroll.current = null;
+    }
+  }, [canvasOpen]);
+
+  function openCanvas() {
+    draftScroll.current = window.scrollY;
+    setCanvasOpen(true);
+  }
+
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -146,8 +162,10 @@ export function BannerEditor({ banner, products, assets, upload, save, translate
     });
   }
 
+  const previewLocales = supportedLocales.filter(({ code }) => code === draft.sourceLocale ||
+    draft.translations[code] != null || draft.layers?.some((layer) => layer.localizedText?.[code] !== undefined));
   const previewBanner = {
-    ...draft, layers: localizeLayers(draft, locale), id: banner?.id ?? 'preview', format, targetProductId, locale,
+    ...draft, id: banner?.id ?? 'preview', format, targetProductId,
     copy: null, imageUrl: null, logoUrl: null,
     layerAssets: Object.fromEntries(assets.map((asset) => [asset.id, mediaUrl(asset.id, asset.revision)])),
   };
@@ -185,12 +203,14 @@ export function BannerEditor({ banner, products, assets, upload, save, translate
         (layer.href || layer.kind === 'button') && layer.href === draft.destinationUrl ? { ...layer, href: destinationUrl } : layer,
       ) });
     }} /></label>
-    <label>Background<Input type="color" value={draft.backgroundColor} onChange={(event) => update({ backgroundColor: event.target.value })} /></label>
   </>;
 
   return <>
     <div hidden={canvasOpen}>
-      <StudioHeader title={title} parent={{ title: 'Banners', onClick: back }} sidebar={false}>{saveActions}</StudioHeader>
+      <StudioHeader title={title} parent={{ title: 'Banners', onClick: back }} className="banner-editor-header">
+        <Button size="sm" variant="outline" disabled={busy} onClick={openCanvas}><PencilRuler />Edit on Canvas</Button>
+        {saveActions}
+      </StudioHeader>
       <div className="workspace">
         {status}
         <div className="editor-grid" inert={busy}>
@@ -213,7 +233,7 @@ export function BannerEditor({ banner, products, assets, upload, save, translate
                   setSelectedLocale(null);
                 }} />
               </div>
-              <div className="field"><label htmlFor="preview-language">Editing and preview language</label>{languagePicker}</div>
+              <div className="field"><label htmlFor="preview-language">Editing language</label>{languagePicker}</div>
               <div className="actions">
                 <Button variant="outline" disabled={!canTranslate} onClick={() => void generate()}>Generate translations</Button>
                 {locale !== draft.sourceLocale && <Button variant="outline" disabled={!canTranslate} onClick={() => void generate(locale)}>Translate this language</Button>}
@@ -235,32 +255,31 @@ export function BannerEditor({ banner, products, assets, upload, save, translate
             </Card>
           </div>
           <Card className="preview">
-            <div className="flex flex-wrap items-center justify-between gap-2"><CardTitle>Web preview</CardTitle><span className="text-sm text-muted-foreground">{sizeLabel(format)} · 100%</span></div>
-            <div className="preview-area canvas-preview-link">
-              <div className="preview-frame" style={bannerSizes[format]} inert>
-                <BannerView banner={previewBanner} />
+            <CardTitle>Web preview</CardTitle>
+            {previewLocales.map(({ code, name }) => <section key={code} className="preview-language">
+              <h3 lang={code}>{name}</h3>
+              <div className="preview-area canvas-preview-link">
+                <div className="preview-frame" style={bannerSizes[format]} inert>
+                  <BannerView banner={{ ...previewBanner, locale: code, layers: localizeLayers(draft, code) }} />
+                </div>
+                <button type="button" className="canvas-preview-overlay" aria-label={`Edit ${name} preview on Canvas`} onClick={() => {
+                  setSelectedLocale(code);
+                  openCanvas();
+                }} />
               </div>
-              <button type="button" className="canvas-preview-overlay" aria-label="Edit web preview on canvas" onClick={() => setCanvasOpen(true)} />
-            </div>
-            <div className="actions"><Button size="sm" variant="outline" onClick={() => setCanvasOpen(true)}><PencilRuler />Edit on Canvas</Button></div>
+            </section>)}
           </Card>
         </div>
       </div>
     </div>
     <div hidden={!canvasOpen}>
-      <div className="design-editor">
-        <StudioHeader title="Canvas" parent={{ title, onClick: () => setCanvasOpen(false) }} sidebar={false}>
-          {saveActions}
-        </StudioHeader>
-        {(error || notice) && <div className="design-feedback">{status}</div>}
-        <div className="design-body" inert={busy || !canvasOpen}>
-          <BannerCanvas key={`${format}-${draft.sourceLocale}`} size={bannerSizes[format]} background={draft.backgroundColor}
-            layers={draft.layers ?? []} locale={locale} sourceLocale={draft.sourceLocale} assetUrl={previewImage} assets={assets}
-            active={canvasOpen} disabled={busy} onChange={(layers) => update({ layers })} upload={(file, complete) => {
-              void perform(async () => complete(await upload(file)));
-            }} />
-        </div>
-      </div>
+      <BannerCanvas key={`${format}-${draft.sourceLocale}`} size={bannerSizes[format]} background={draft.backgroundColor}
+        layers={draft.layers ?? []} locale={locale} sourceLocale={draft.sourceLocale} assetUrl={previewImage} assets={assets}
+        active={canvasOpen} disabled={busy} onChange={(layers, backgroundColor) => update({ layers, backgroundColor })}
+        renderHeader={(tools) => <StudioHeader title="Canvas" parent={{ title, onClick: () => setCanvasOpen(false) }}
+          sidebar={false} center={tools}>{saveActions}</StudioHeader>}
+        feedback={(error || notice) && <div className="design-feedback">{status}</div>}
+        upload={(file, complete) => { void perform(async () => complete(await upload(file))); }} />
     </div>
   </>;
 }

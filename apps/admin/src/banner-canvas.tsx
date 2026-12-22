@@ -4,10 +4,10 @@ import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, v
 import { CSS } from '@dnd-kit/utilities';
 import { useHotkeys, type Hotkey, type UseHotkeyDefinition } from '@tanstack/react-hotkeys';
 import { ContextMenu } from 'radix-ui';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Group, Image as CanvasImage, Layer, Line, Rect, Stage, Text, Transformer } from 'react-konva';
 import { bannerSizes, buttonContentLayout, layerAnchors, layerText, supportedLocales, type BannerContent, type BannerLayer, type LayerAnchor, type StudioAsset, type StudioDraft, type SupportedLocale } from '@relay/contracts';
-import { GripVertical, ImagePlus, Link2, Redo2, Type, Undo2 } from 'lucide-react';
+import { GripVertical, Hand, ImagePlus, Link2, Minus, Plus, Redo2, Type, Undo2 } from 'lucide-react';
 import { Button } from './components/ui/button';
 import { Input } from './components/ui/input';
 import { Textarea } from './components/ui/textarea';
@@ -143,7 +143,9 @@ function guidesFor(edges: number[], targets: number[], threshold: number) {
 
 const edges = (start: number, length: number) => [start, start + length / 2, start + length];
 
-export function BannerCanvas({ size, background, layers, locale, sourceLocale, active, disabled, assetUrl, assets, onChange, upload }: {
+type CanvasSnapshot = { layers: BannerLayer[]; background: string };
+
+export function BannerCanvas({ size, background, layers, locale, sourceLocale, active, disabled, assetUrl, assets, onChange, upload, renderHeader, feedback }: {
   size: { width: number; height: number };
   background: string;
   layers: BannerLayer[];
@@ -153,7 +155,9 @@ export function BannerCanvas({ size, background, layers, locale, sourceLocale, a
   disabled: boolean;
   assetUrl: (id: string | null) => string | null;
   assets: StudioAsset[];
-  onChange: (layers: BannerLayer[]) => void;
+  onChange: (layers: BannerLayer[], background: string) => void;
+  renderHeader: (tools: ReactNode) => ReactNode;
+  feedback: ReactNode;
   upload: (file: File, complete: (asset: StudioAsset) => void) => void;
 }) {
   const editor = useRef<HTMLDivElement>(null);
@@ -164,10 +168,10 @@ export function BannerCanvas({ size, background, layers, locale, sourceLocale, a
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
   const [selectedId, select] = useState<string>();
-  const [available, setAvailable] = useState({ width: 0, height: Infinity });
+  const [available, setAvailable] = useState({ width: 0, height: 0 });
   const [guides, setGuides] = useState<{ x?: number; y?: number }>({});
   const [snap, setSnap] = useState(true);
-  const [history, setHistory] = useState<{ past: BannerLayer[][]; future: BannerLayer[][] }>({ past: [], future: [] });
+  const [history, setHistory] = useState<{ past: CanvasSnapshot[]; future: CanvasSnapshot[] }>({ past: [], future: [] });
   const container = useRef<HTMLDivElement>(null);
   const surround = useRef<HTMLDivElement>(null);
   const stage = useRef<Konva.Stage>(null);
@@ -182,22 +186,64 @@ export function BannerCanvas({ size, background, layers, locale, sourceLocale, a
   const selected = layers.find(({ id }) => id === selectedId);
   const selectedLayout = selected && contentSizes.get(selected.id);
   const layerList = [...layers].reverse();
+  const [view, setView] = useState<{ scale?: number; x: number; y: number }>({ x: 0, y: 0 });
+  const [hand, setHand] = useState(false);
+  const [space, setSpace] = useState(false);
+  const [panning, setPanning] = useState(false);
+  const pan = useRef<{ id: number; x: number; y: number } | null>(null);
   const gutter = 24;
-  const fitWidth = Math.max(1, (available.width || size.width + 2 * gutter) - 2 * gutter) / size.width;
-  const fitHeight = Math.max(1, available.height - 2 * gutter) / size.height;
-  const scale = Math.min(3, fitWidth, fitHeight);
+  const fitScale = Math.min(3,
+    Math.max(1, available.width - 2 * gutter) / size.width,
+    Math.max(1, available.height - 2 * gutter) / size.height,
+  );
+  const scale = view.scale ?? fitScale;
+  const originX = (available.width - size.width * scale) / 2 + view.x;
+  const originY = (available.height - size.height * scale) / 2 + view.y;
+  const minScale = Math.min(0.05, fitScale);
+  const maxScale = 16;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const node = surround.current;
-    if (!node) return;
+    if (!active || !node) return;
+    setAvailable({ width: node.clientWidth, height: node.clientHeight });
     const observer = new ResizeObserver(([{ contentRect }]) => {
-      if (!contentRect.width) return;
-      const height = window.matchMedia('(min-width: 1000px)').matches ? contentRect.height : Infinity;
-      setAvailable({ width: contentRect.width, height });
+      setAvailable({ width: contentRect.width, height: contentRect.height });
     });
     observer.observe(node);
     return () => observer.disconnect();
-  }, []);
+  }, [active]);
+
+  useEffect(() => {
+    const node = container.current;
+    if (!active || disabled || !node) return;
+    const wheel = (event: WheelEvent) => {
+      event.preventDefault();
+      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? available.height : 1;
+      if (event.ctrlKey || event.metaKey) {
+        const bounds = node.getBoundingClientRect();
+        zoomBy(Math.exp(-event.deltaY * unit * 0.008), event.clientX - bounds.left, event.clientY - bounds.top);
+      } else {
+        setView((previous) => ({
+          ...previous, x: previous.x - event.deltaX * unit, y: previous.y - event.deltaY * unit,
+        }));
+      }
+    };
+    node.addEventListener('wheel', wheel, { passive: false });
+    return () => node.removeEventListener('wheel', wheel);
+  }, [active, disabled, available, fitScale, minScale]);
+
+  function zoomBy(factor: number, x = available.width / 2, y = available.height / 2) {
+    setView((previous) => {
+      const currentScale = previous.scale ?? fitScale;
+      const next = Math.max(minScale, Math.min(maxScale, currentScale * factor));
+      const ratio = next / currentScale;
+      return {
+        scale: next,
+        x: x - available.width / 2 + (previous.x + available.width / 2 - x) * ratio,
+        y: y - available.height / 2 + (previous.y + available.height / 2 - y) * ratio,
+      };
+    });
+  }
 
   useEffect(() => {
     const node = selected && stage.current?.findOne(`#layer-${selected.id}`);
@@ -209,21 +255,21 @@ export function BannerCanvas({ size, background, layers, locale, sourceLocale, a
     if (active) container.current?.focus({ preventScroll: true });
   }, [active]);
 
-  function commit(next: BannerLayer[]) {
-    setHistory(({ past }) => ({ past: [...past.slice(-49), layers], future: [] }));
-    onChange(next);
+  function commit(next: BannerLayer[], nextBackground = background) {
+    setHistory(({ past }) => ({ past: [...past.slice(-49), { layers, background }], future: [] }));
+    onChange(next, nextBackground);
   }
   function undo() {
     const previous = history.past.at(-1);
     if (!previous) return;
-    setHistory({ past: history.past.slice(0, -1), future: [layers, ...history.future] });
-    onChange(previous);
+    setHistory({ past: history.past.slice(0, -1), future: [{ layers, background }, ...history.future] });
+    onChange(previous.layers, previous.background);
   }
   function redo() {
     const [next, ...future] = history.future;
     if (!next) return;
-    setHistory({ past: [...history.past, layers], future });
-    onChange(next);
+    setHistory({ past: [...history.past, { layers, background }], future });
+    onChange(next.layers, next.background);
   }
   function patch(id: string, value: Partial<BannerLayer>) {
     commit(layers.map((layer) => layer.id === id ? { ...layer, ...value } : layer));
@@ -333,183 +379,229 @@ export function BannerCanvas({ size, background, layers, locale, sourceLocale, a
     options: { ...entry.options, enabled: entry.options?.enabled && active && !disabled && !menuOpen && !sorting },
   })), { target: editor, ignoreInputs: true });
 
-  return <div className="canvas-editor" ref={editor}>
-    <div className="canvas-toolbar">
+  return <div className="design-editor" ref={editor}>
+    {renderHeader(<div className="canvas-toolbar" inert={disabled}>
         <Button size="sm" variant="outline" disabled={layers.length >= 50} onClick={() => add('text')}><Type />Text</Button>
         <Button size="sm" variant="outline" disabled={layers.length >= 50} onClick={() => add('button')}><Link2 />Button</Button>
         <Button size="sm" variant="outline" disabled={layers.length >= 50} onClick={() => add('image')}><ImagePlus />Image</Button>
         <Button size="icon-sm" variant="ghost" aria-label="Undo" onClick={undo} disabled={!history.past.length}><Undo2 /></Button>
         <Button size="icon-sm" variant="ghost" aria-label="Redo" onClick={redo} disabled={!history.future.length}><Redo2 /></Button>
         <label className="canvas-snap"><input type="checkbox" checked={snap} onChange={(event) => setSnap(event.target.checked)} /> Snap</label>
-    </div>
-    <div className="canvas-main" aria-label="Artboard">
-      <div ref={surround} className="canvas-surround">
-        <ContextMenu.Root onOpenChange={setMenuOpen}>
-          <ContextMenu.Trigger asChild>
-            <div ref={container} className="canvas-viewport" tabIndex={0} aria-label="Banner canvas">
-              <Stage ref={stage} width={size.width * scale + 2 * gutter} height={size.height * scale + 2 * gutter}
-                onContextMenu={(event) => {
-                  const node = event.target.findAncestor('.banner-layer', true);
-                  if (node) select(node.id().slice('layer-'.length));
-                  else if (!event.target.findAncestor('Transformer', true)) select(undefined);
-                  container.current?.focus({ preventScroll: true });
+    </div>)}
+    {feedback}
+    <div className="canvas-editor" inert={disabled || !active}>
+      <div className="canvas-main" aria-label="Artboard">
+        <div ref={surround} className="canvas-surround">
+          <ContextMenu.Root onOpenChange={setMenuOpen}>
+            <ContextMenu.Trigger asChild>
+              <div ref={container} className="canvas-viewport" tabIndex={0} aria-label="Banner canvas"
+                data-hand={hand || space} data-panning={panning}
+                onKeyDown={(event) => {
+                  if (event.code === 'Space') {
+                    event.preventDefault();
+                    setSpace(true);
+                  }
                 }}
-                onPointerDown={(event) => {
-                  if (event.evt.button === 0 && event.target === event.target.getStage()) select(undefined);
-                  container.current?.focus({ preventScroll: true });
+                onKeyUp={(event) => { if (event.code === 'Space') setSpace(false); }}
+                onBlur={() => setSpace(false)}
+                onPointerDownCapture={(event) => {
+                  if (pan.current || !(event.button === 1 || (event.button === 0 && (hand || space)))) return;
+                  event.preventDefault();
+                  event.stopPropagation();
+                  event.currentTarget.focus({ preventScroll: true });
+                  event.currentTarget.setPointerCapture(event.pointerId);
+                  pan.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
+                  setPanning(true);
+                }}
+                onPointerMoveCapture={(event) => {
+                  const previous = pan.current;
+                  if (previous?.id !== event.pointerId) return;
+                  event.stopPropagation();
+                  const dx = event.clientX - previous.x;
+                  const dy = event.clientY - previous.y;
+                  pan.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
+                  setView((current) => ({ ...current, x: current.x + dx, y: current.y + dy }));
+                }}
+                onPointerUpCapture={(event) => {
+                  if (pan.current?.id === event.pointerId) event.stopPropagation();
+                }}
+                onLostPointerCapture={(event) => {
+                  if (pan.current?.id !== event.pointerId) return;
+                  pan.current = null;
+                  setPanning(false);
                 }}>
-                <Layer x={gutter} y={gutter} scaleX={scale} scaleY={scale} listening={false}><Rect {...size} fill={background} stroke="#00000022" strokeWidth={1 / scale} /></Layer>
-                <Layer x={gutter} y={gutter} scaleX={scale} scaleY={scale}>
-                  {layers.map((layer) => {
-                    const layout = contentSizes.get(layer.id);
-                    const width = layout?.width ?? layer.width;
-                    const height = layout?.height ?? layer.height;
-                    return <Group key={layer.id} id={`layer-${layer.id}`} name="banner-layer" x={layer.x} y={layer.y}
-                      offsetX={layout ? width * layout.anchorX : 0} offsetY={layout ? height * layout.anchorY : 0}
-                      rotation={layer.rotation} draggable onPointerDown={(event) => {
-                        if (event.evt.button === 0) select(layer.id);
-                      }}
-                      onDragMove={(event) => drag(event.target, layer.id, event.evt.altKey)}
-                      onDragEnd={(event) => {
-                        setGuides({});
-                        patch(layer.id, { x: limit(event.target.x(), -10000, 10000), y: limit(event.target.y(), -10000, 10000) });
-                      }} onTransformEnd={(event) => {
-                        const node = event.target;
-                        const dimensions = layout ? {} : {
-                          width: limit(width * node.scaleX(), 1, 2000),
-                          height: limit(height * node.scaleY(), 1, 2000),
-                        };
-                        node.scale({ x: 1, y: 1 });
-                        patch(layer.id, { ...dimensions, x: limit(node.x(), -10000, 10000), y: limit(node.y(), -10000, 10000),
-                          rotation: round(node.rotation() % 360) });
-                      }}>
-                      <Rect width={width} height={height} cornerRadius={layer.radius}
-                        fill={layer.kind === 'button' ? layer.fill : 'transparent'} />
-                      {layer.kind === 'image' ? <ImageContent url={assetUrl(layer.assetId)} layer={layer} /> :
-                        <Text x={layout?.paddingX} y={layout?.paddingY}
-                          width={layout?.textWidth ?? width} height={layout ? height - layout.paddingY * 2 : height}
-                          text={layout ? buttonText(textFor(layer)) : textFor(layer)}
-                          fontSize={layer.fontSize} fontFamily={layer.fontFamily} fontStyle={layer.bold ? 'bold' : 'normal'}
-                          fill={layer.color} align={layer.align} verticalAlign={layer.kind === 'button' ? 'middle' : 'top'}
-                          lineHeight={lineHeight} padding={layout ? 0 : layer.padding} ellipsis={!layout} />}
-                    </Group>;
-                  })}
-                  <Transformer ref={transformer} flipEnabled={false} keepRatio={false} resizeEnabled={!selectedLayout}
-                    anchorSize={8 / scale} anchorStroke="#2563eb" borderStroke="#2563eb" borderStrokeWidth={1 / scale}
-                    rotateAnchorOffset={18 / scale}
-                    boundBoxFunc={(oldBox, next) => next.width < 2 * scale || next.height < 2 * scale ? oldBox : next} />
-                </Layer>
-                <Layer x={gutter} y={gutter} scaleX={scale} scaleY={scale} listening={false}>
-                  {guides.x !== undefined && <Line points={[guides.x, 0, guides.x, size.height]} stroke="#db2777" strokeWidth={1 / scale} />}
-                  {guides.y !== undefined && <Line points={[0, guides.y, size.width, guides.y]} stroke="#db2777" strokeWidth={1 / scale} />}
-                </Layer>
-              </Stage>
-            </div>
-          </ContextMenu.Trigger>
-          {layerMenu(selected)}
-        </ContextMenu.Root>
-      </div>
-      <div className="canvas-meta canvas-size">{size.width} × {size.height} px · {Math.round(scale * 100)}%</div>
-    </div>
-    <aside className="canvas-layers fields" aria-label="Layers">
-        <h2>Layers</h2>
-        {layers.length === 0 && <span className="canvas-meta">Add text, a button, or an image.</span>}
-        <DndContext sensors={sensors} collisionDetection={closestCenter}
-          onDragStart={({ active: dragged }) => {
-            select(String(dragged.id));
-            setSorting(true);
-          }} onDragCancel={() => setSorting(false)}
-          onDragEnd={({ active: dragged, over }) => {
-            setSorting(false);
-            if (over) reorder(String(dragged.id), String(over.id));
-          }}>
-          <SortableContext items={layerList.map(({ id }) => id)} strategy={verticalListSortingStrategy}>
-            <div className="canvas-layer-list">
-              {layerList.map((layer) => <ContextMenu.Root key={layer.id} onOpenChange={setMenuOpen}>
-                <SortableLayer id={layer.id} selected={layer.id === selectedId} select={() => select(layer.id)}
-                  name={layer.kind === 'image' ? assets.find(({ id }) => id === layer.assetId)?.name ?? 'Image' :
-                    layer.name || layer.text || layer.kind}>
-                  {layer.kind === 'image' ? <ImagePlus /> : layer.kind === 'button' ? <Link2 /> : <Type />}
-                </SortableLayer>
-                {layerMenu(layer)}
-              </ContextMenu.Root>)}
-            </div>
-          </SortableContext>
-        </DndContext>
-    </aside>
-    <aside className="canvas-inspector fields" aria-label="Properties">
-      <h2>Properties</h2>
-      {selected ? <>
-        <label>Layer name<Input value={selected.name ?? ''} maxLength={100}
-          onChange={(event) => patch(selected.id, { name: event.target.value })} /></label>
-        {selected.kind === 'button' && <div className="canvas-property-grid">
-          <div className="field">
-            <label htmlFor="button-sizing">Size</label>
-            <select id="button-sizing" value={selectedLayout ? 'content' : 'fixed'}
-              onChange={(event) => changeButtonSizing(selected, event.target.value === 'content' ? 'top-left' : undefined)}>
-              <option value="content">Fit content</option>
-              <option value="fixed">Fixed</option>
-            </select>
-          </div>
-          {selectedLayout && <div className="field">
-            <label htmlFor="button-anchor">Anchor</label>
-            <select id="button-anchor" value={selected.contentAnchor}
-              onChange={(event) => changeButtonSizing(selected, event.target.value as LayerAnchor)}>
-              {Object.entries(anchorNames).map(([anchor, name]) => <option key={anchor} value={anchor}>{name}</option>)}
-            </select>
-          </div>}
-        </div>}
-        <div className="canvas-property-grid">
-          {([
-            ['x', 'X', -10000, 10000], ['y', 'Y', -10000, 10000],
-            ...(!selectedLayout ? [['width', 'Width', 1, 2000], ['height', 'Height', 1, 2000]] as const : []),
-            ['rotation', 'Rotation', -360, 360],
-            ...(selected.kind !== 'image' ? [['fontSize', 'Font size', 1, 200], ['padding', selectedLayout ? 'Padding Y' : 'Padding', 0, 100]] as const : []),
-            ...(selectedLayout ? [['paddingX', 'Padding X', 0, 100]] as const : []),
-            ...(selected.kind !== 'text' ? [['radius', 'Corners', 0, 100]] as const : []),
-          ] as const).map(([field, label, min, max]) => <label key={field}>{label}
-            <NumberField key={`${selected.id}-${field}`} value={selected[field] ?? selected.padding} min={min} max={max}
-              onChange={(value) => patch(selected.id, { [field]: value })} />
-          </label>)}
+                <Stage ref={stage} width={available.width} height={available.height}
+                  onContextMenu={(event) => {
+                    const node = event.target.findAncestor('.banner-layer', true);
+                    if (node) select(node.id().slice('layer-'.length));
+                    else if (!event.target.findAncestor('Transformer', true)) select(undefined);
+                    container.current?.focus({ preventScroll: true });
+                  }}
+                  onPointerDown={(event) => {
+                    if (event.evt.button === 0 && event.target === event.target.getStage()) select(undefined);
+                    container.current?.focus({ preventScroll: true });
+                  }}>
+                  <Layer x={originX} y={originY} scaleX={scale} scaleY={scale} listening={false}><Rect {...size} fill={background} stroke="#00000022" strokeWidth={1 / scale} /></Layer>
+                  <Layer x={originX} y={originY} scaleX={scale} scaleY={scale}>
+                    {layers.map((layer) => {
+                      const layout = contentSizes.get(layer.id);
+                      const width = layout?.width ?? layer.width;
+                      const height = layout?.height ?? layer.height;
+                      return <Group key={layer.id} id={`layer-${layer.id}`} name="banner-layer" x={layer.x} y={layer.y}
+                        offsetX={layout ? width * layout.anchorX : 0} offsetY={layout ? height * layout.anchorY : 0}
+                        rotation={layer.rotation} draggable onPointerDown={(event) => {
+                          if (event.evt.button === 0) select(layer.id);
+                        }}
+                        onDragMove={(event) => drag(event.target, layer.id, event.evt.altKey)}
+                        onDragEnd={(event) => {
+                          setGuides({});
+                          patch(layer.id, { x: limit(event.target.x(), -10000, 10000), y: limit(event.target.y(), -10000, 10000) });
+                        }} onTransformEnd={(event) => {
+                          const node = event.target;
+                          const dimensions = layout ? {} : {
+                            width: limit(width * node.scaleX(), 1, 2000),
+                            height: limit(height * node.scaleY(), 1, 2000),
+                          };
+                          node.scale({ x: 1, y: 1 });
+                          patch(layer.id, { ...dimensions, x: limit(node.x(), -10000, 10000), y: limit(node.y(), -10000, 10000),
+                            rotation: round(node.rotation() % 360) });
+                        }}>
+                        <Rect width={width} height={height} cornerRadius={layer.radius}
+                          fill={layer.kind === 'button' ? layer.fill : 'transparent'} />
+                        {layer.kind === 'image' ? <ImageContent url={assetUrl(layer.assetId)} layer={layer} /> :
+                          <Text x={layout?.paddingX} y={layout?.paddingY}
+                            width={layout?.textWidth ?? width} height={layout ? height - layout.paddingY * 2 : height}
+                            text={layout ? buttonText(textFor(layer)) : textFor(layer)}
+                            fontSize={layer.fontSize} fontFamily={layer.fontFamily} fontStyle={layer.bold ? 'bold' : 'normal'}
+                            fill={layer.color} align={layer.align} verticalAlign={layer.kind === 'button' ? 'middle' : 'top'}
+                            lineHeight={lineHeight} padding={layout ? 0 : layer.padding} ellipsis={!layout} />}
+                      </Group>;
+                    })}
+                    <Transformer ref={transformer} flipEnabled={false} keepRatio={false} resizeEnabled={!selectedLayout}
+                      anchorSize={8 / scale} anchorStroke="#2563eb" borderStroke="#2563eb" borderStrokeWidth={1 / scale}
+                      rotateAnchorOffset={18 / scale}
+                      boundBoxFunc={(oldBox, next) => next.width < 2 * scale || next.height < 2 * scale ? oldBox : next} />
+                  </Layer>
+                  <Layer x={originX} y={originY} scaleX={scale} scaleY={scale} listening={false}>
+                    {guides.x !== undefined && <Line points={[guides.x, 0, guides.x, size.height]} stroke="#db2777" strokeWidth={1 / scale} />}
+                    {guides.y !== undefined && <Line points={[0, guides.y, size.width, guides.y]} stroke="#db2777" strokeWidth={1 / scale} />}
+                  </Layer>
+                </Stage>
+              </div>
+            </ContextMenu.Trigger>
+            {layerMenu(selected)}
+          </ContextMenu.Root>
         </div>
-        {selected.kind === 'image' ? <>
-          <label>Image<select value={selected.assetId ?? ''} onChange={(event) => patch(selected.id, { assetId: event.target.value || null })}>
-            <option value="">Choose from library</option>
-            {assets.map((asset) => <option key={asset.id} value={asset.id}>{asset.name}</option>)}
-          </select></label>
-          <Button variant="outline" size="sm" onClick={() => picker.current?.click()}>Upload image</Button>
-          <input ref={picker} type="file" hidden accept="image/png,image/jpeg,image/webp,image/gif" onChange={(event) => {
-            const file = event.currentTarget.files?.[0];
-            event.currentTarget.value = '';
-            if (file) upload(file, (asset) => patch(selected.id, { assetId: asset.id }));
-          }} />
-          <label>Image description<Input value={selected.alt} maxLength={240} onChange={(event) => patch(selected.id, { alt: event.target.value })} /></label>
-          <label>Image fit<select value={selected.fit} onChange={(event) => patch(selected.id, { fit: event.target.value as BannerLayer['fit'] })}>
-            <option value="contain">Fit</option><option value="cover">Crop</option><option value="fill">Stretch</option>
-          </select></label>
-        </> : <>
-          <label htmlFor="layer-copy">Text · {language}</label>
-          <Textarea id="layer-copy" value={textFor(selected)} maxLength={500}
-            onChange={(event) => {
-              const text = event.target.value;
-              patch(selected.id, editingSource ? { text } : { localizedText: { ...selected.localizedText, [locale]: text } });
-            }} />
+        <div className="canvas-view-controls" role="group" aria-label="Canvas view">
+          <Button size="icon-sm" variant={hand ? 'secondary' : 'ghost'} aria-label="Pan tool" aria-pressed={hand}
+            title="Pan (Space + drag)" onClick={() => setHand(!hand)}><Hand /></Button>
+          <Button size="icon-sm" variant="ghost" aria-label="Zoom out" disabled={scale <= minScale} onClick={() => zoomBy(1 / 1.25)}><Minus /></Button>
+          <Button size="sm" variant="ghost" aria-label={`Zoom ${Math.round(scale * 100)}%, fit canvas`}
+            title="Fit canvas" onClick={() => setView({ x: 0, y: 0 })}>{Math.round(scale * 100)}%</Button>
+          <Button size="icon-sm" variant="ghost" aria-label="Zoom in" disabled={scale >= maxScale} onClick={() => zoomBy(1.25)}><Plus /></Button>
+        </div>
+      </div>
+      <aside className="canvas-layers fields" aria-label="Layers">
+          <h2>Layers</h2>
+          {layers.length === 0 && <span className="canvas-meta">Add text, a button, or an image.</span>}
+          <DndContext sensors={sensors} collisionDetection={closestCenter}
+            onDragStart={({ active: dragged }) => {
+              select(String(dragged.id));
+              setSorting(true);
+            }} onDragCancel={() => setSorting(false)}
+            onDragEnd={({ active: dragged, over }) => {
+              setSorting(false);
+              if (over) reorder(String(dragged.id), String(over.id));
+            }}>
+            <SortableContext items={layerList.map(({ id }) => id)} strategy={verticalListSortingStrategy}>
+              <div className="canvas-layer-list">
+                {layerList.map((layer) => <ContextMenu.Root key={layer.id} onOpenChange={setMenuOpen}>
+                  <SortableLayer id={layer.id} selected={layer.id === selectedId} select={() => select(layer.id)}
+                    name={layer.kind === 'image' ? assets.find(({ id }) => id === layer.assetId)?.name ?? 'Image' :
+                      layer.name || layer.text || layer.kind}>
+                    {layer.kind === 'image' ? <ImagePlus /> : layer.kind === 'button' ? <Link2 /> : <Type />}
+                  </SortableLayer>
+                  {layerMenu(layer)}
+                </ContextMenu.Root>)}
+              </div>
+            </SortableContext>
+          </DndContext>
+      </aside>
+      <aside className="canvas-inspector fields" aria-label="Properties">
+        <h2>Properties</h2>
+        {selected ? <>
+          <label>Layer name<Input value={selected.name ?? ''} maxLength={100}
+            onChange={(event) => patch(selected.id, { name: event.target.value })} /></label>
+          {selected.kind === 'button' && <div className="canvas-property-grid">
+            <div className="field">
+              <label htmlFor="button-sizing">Size</label>
+              <select id="button-sizing" value={selectedLayout ? 'content' : 'fixed'}
+                onChange={(event) => changeButtonSizing(selected, event.target.value === 'content' ? 'top-left' : undefined)}>
+                <option value="content">Fit content</option>
+                <option value="fixed">Fixed</option>
+              </select>
+            </div>
+            {selectedLayout && <div className="field">
+              <label htmlFor="button-anchor">Anchor</label>
+              <select id="button-anchor" value={selected.contentAnchor}
+                onChange={(event) => changeButtonSizing(selected, event.target.value as LayerAnchor)}>
+                {Object.entries(anchorNames).map(([anchor, name]) => <option key={anchor} value={anchor}>{name}</option>)}
+              </select>
+            </div>}
+          </div>}
           <div className="canvas-property-grid">
-            <label>Font<select value={selected.fontFamily} onChange={(event) => patch(selected.id, { fontFamily: event.target.value as BannerLayer['fontFamily'] })}>
-              <option value="sans-serif">Sans serif</option><option value="serif">Serif</option><option value="monospace">Monospace</option>
-            </select></label>
-            <label>Alignment<select value={selected.align} onChange={(event) => patch(selected.id, { align: event.target.value as BannerLayer['align'] })}>
-              <option value="left">Left</option><option value="center">Center</option><option value="right">Right</option>
-            </select></label>
-            <label>Text color<Input type="color" value={selected.color} onChange={(event) => patch(selected.id, { color: event.target.value })} /></label>
-            {selected.kind === 'button' && <label>Fill<Input type="color" value={selected.fill} onChange={(event) => patch(selected.id, { fill: event.target.value })} /></label>}
+            {([
+              ['x', 'X', -10000, 10000], ['y', 'Y', -10000, 10000],
+              ...(!selectedLayout ? [['width', 'Width', 1, 2000], ['height', 'Height', 1, 2000]] as const : []),
+              ['rotation', 'Rotation', -360, 360],
+              ...(selected.kind !== 'image' ? [['fontSize', 'Font size', 1, 200], ['padding', selectedLayout ? 'Padding Y' : 'Padding', 0, 100]] as const : []),
+              ...(selectedLayout ? [['paddingX', 'Padding X', 0, 100]] as const : []),
+              ...(selected.kind !== 'text' ? [['radius', 'Corners', 0, 100]] as const : []),
+            ] as const).map(([field, label, min, max]) => <label key={field}>{label}
+              <NumberField key={`${selected.id}-${field}`} value={selected[field] ?? selected.padding} min={min} max={max}
+                onChange={(value) => patch(selected.id, { [field]: value })} />
+            </label>)}
           </div>
-          <label className="canvas-snap"><input type="checkbox" checked={selected.bold} onChange={(event) => patch(selected.id, { bold: event.target.checked })} /> Bold</label>
-        </>}
-        <label>Link URL<Input type="url" placeholder="https://" value={selected.href} maxLength={2048}
-          onChange={(event) => patch(selected.id, { href: event.target.value })} /></label>
-      </> : <p className="canvas-meta">Select a layer to edit its properties.</p>}
-    </aside>
+          {selected.kind === 'image' ? <>
+            <label>Image<select value={selected.assetId ?? ''} onChange={(event) => patch(selected.id, { assetId: event.target.value || null })}>
+              <option value="">Choose from library</option>
+              {assets.map((asset) => <option key={asset.id} value={asset.id}>{asset.name}</option>)}
+            </select></label>
+            <Button variant="outline" size="sm" onClick={() => picker.current?.click()}>Upload image</Button>
+            <input ref={picker} type="file" hidden accept="image/png,image/jpeg,image/webp,image/gif" onChange={(event) => {
+              const file = event.currentTarget.files?.[0];
+              event.currentTarget.value = '';
+              if (file) upload(file, (asset) => patch(selected.id, { assetId: asset.id }));
+            }} />
+            <label>Image description<Input value={selected.alt} maxLength={240} onChange={(event) => patch(selected.id, { alt: event.target.value })} /></label>
+            <label>Image fit<select value={selected.fit} onChange={(event) => patch(selected.id, { fit: event.target.value as BannerLayer['fit'] })}>
+              <option value="contain">Fit</option><option value="cover">Crop</option><option value="fill">Stretch</option>
+            </select></label>
+          </> : <>
+            <label htmlFor="layer-copy">Text · {language}</label>
+            <Textarea id="layer-copy" value={textFor(selected)} maxLength={500}
+              onChange={(event) => {
+                const text = event.target.value;
+                patch(selected.id, editingSource ? { text } : { localizedText: { ...selected.localizedText, [locale]: text } });
+              }} />
+            <div className="canvas-property-grid">
+              <label>Font<select value={selected.fontFamily} onChange={(event) => patch(selected.id, { fontFamily: event.target.value as BannerLayer['fontFamily'] })}>
+                <option value="sans-serif">Sans serif</option><option value="serif">Serif</option><option value="monospace">Monospace</option>
+              </select></label>
+              <label>Alignment<select value={selected.align} onChange={(event) => patch(selected.id, { align: event.target.value as BannerLayer['align'] })}>
+                <option value="left">Left</option><option value="center">Center</option><option value="right">Right</option>
+              </select></label>
+              <label>Text color<Input type="color" value={selected.color} onChange={(event) => patch(selected.id, { color: event.target.value })} /></label>
+              {selected.kind === 'button' && <label>Fill<Input type="color" value={selected.fill} onChange={(event) => patch(selected.id, { fill: event.target.value })} /></label>}
+            </div>
+            <label className="canvas-snap"><input type="checkbox" checked={selected.bold} onChange={(event) => patch(selected.id, { bold: event.target.checked })} /> Bold</label>
+          </>}
+          <label>Link URL<Input type="url" placeholder="https://" value={selected.href} maxLength={2048}
+            onChange={(event) => patch(selected.id, { href: event.target.value })} /></label>
+        </> : <label>Background color<Input type="color" value={background}
+          onChange={(event) => commit(layers, event.target.value)} /></label>}
+      </aside>
+    </div>
   </div>;
 }
 

@@ -105,6 +105,9 @@ function Studio({ token, signedOut }: { token: string; signedOut: () => void }) 
   const bannerId = match?.params.bannerId;
   const editorState = location.state as EditorLocationState | null;
   const editorKey = editorState?.editorKey ?? bannerId ?? 'new';
+  const [canvasEditorKey, setCanvasEditorKey] = useState<string>();
+  const isEditor = !!match?.route.editor;
+  useLayoutEffect(() => { setCanvasEditorKey(undefined); }, [editorKey, isEditor]);
   const activeLocation = useRef(location.key);
   useLayoutEffect(() => {
     activeLocation.current = location.key;
@@ -238,6 +241,11 @@ function Studio({ token, signedOut }: { token: string; signedOut: () => void }) 
 
   if (!match) return <Navigate to={pages.Banners.path} replace />;
 
+  const sidebar = <StudioSidebar page={page} busy={busy} signOut={() => void action(async () => {
+    await api('session', 'DELETE');
+    signedOut();
+  })} />;
+
   if (match.route.editor) {
     const banner = banners.find(({ id }) => id === bannerId) ?? null;
     const back = () => {
@@ -245,22 +253,24 @@ function Studio({ token, signedOut }: { token: string; signedOut: () => void }) 
       else void navigate(pages.Banners.path, { replace: true });
     };
 
-    return <main className="min-w-0">
-      {loading ? <p role="status">Loading Studio…</p> :
-        loadError || (bannerId && !banner) ? <div className="workspace">
-          <p role="alert">{loadError || 'Banner not found.'}</p>
-          <Button variant="outline" onClick={back}>Back to banners</Button>
-        </div> :
-        <BannerEditor key={editorKey} banner={banner} products={products} assets={assets}
-          upload={upload} save={saveBanner} translate={translateBanner} back={back} />}
-    </main>;
+    const canvasOpen = canvasEditorKey === editorKey;
+    return <SidebarProvider>
+      {!canvasOpen && sidebar}
+      <SidebarInset className="min-w-0">
+        {loading ? <p role="status">Loading Studio…</p> :
+          loadError || (bannerId && !banner) ? <div className="workspace">
+            <p role="alert">{loadError || 'Banner not found.'}</p>
+            <Button variant="outline" onClick={back}>Back to banners</Button>
+          </div> :
+          <BannerEditor key={editorKey} banner={banner} products={products} assets={assets}
+            upload={upload} save={saveBanner} translate={translateBanner} back={back} canvasOpen={canvasOpen}
+            setCanvasOpen={(open) => setCanvasEditorKey(open ? editorKey : undefined)} />}
+      </SidebarInset>
+    </SidebarProvider>;
   }
 
   return <SidebarProvider>
-    <StudioSidebar page={page} busy={busy} signOut={() => void action(async () => {
-      await api('session', 'DELETE');
-      signedOut();
-    })} />
+    {sidebar}
     <SidebarInset className="min-w-0">
         <StudioHeader title={page}>
           {!loading && page === 'Banners' && <Button size="sm" disabled={!products.length} onClick={() => void navigate(newBannerPath, { state: { fromBannerList: true } })}>

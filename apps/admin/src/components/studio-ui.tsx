@@ -9,10 +9,10 @@ import { SidebarTrigger } from './ui/sidebar';
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from './ui/empty';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
 
-export function StudioHeader({ title, parent, children, sidebar = true }: {
-  title: string; parent?: { title: string; onClick: () => void }; children?: ReactNode; sidebar?: boolean;
+export function StudioHeader({ title, parent, children, center, sidebar = true, className }: {
+  title: string; parent?: { title: string; onClick: () => void }; children?: ReactNode; center?: ReactNode; sidebar?: boolean; className?: string;
 }) {
-  return <header className="flex min-h-14 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b px-4 py-2">
+  return <header className={`studio-header flex min-h-14 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b px-4 py-2 ${className ?? ''}`}>
     <div className="flex items-center gap-3">
       {sidebar && <><SidebarTrigger /><Separator orientation="vertical" className="data-[orientation=vertical]:h-4" /></>}
       <Breadcrumb><BreadcrumbList>
@@ -25,6 +25,7 @@ export function StudioHeader({ title, parent, children, sidebar = true }: {
         <BreadcrumbItem><BreadcrumbPage>{title}</BreadcrumbPage></BreadcrumbItem>
       </BreadcrumbList></Breadcrumb>
     </div>
+    {center && <div className="studio-header-center">{center}</div>}
     {children && <div className="ml-auto flex flex-wrap items-center gap-2">{children}</div>}
   </header>;
 }
