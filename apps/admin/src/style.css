@@ -48,14 +48,18 @@
 
 .workspace { width: min(100%, 1360px); padding: clamp(16px, 3vw, 40px); }
 .brand { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; font-size: 15px; font-weight: 650; }
-.panel { @apply rounded-xl border bg-card text-card-foreground shadow-sm; }
 .url { overflow-wrap: anywhere; white-space: normal; }
 .actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .notice { padding: 10px 12px; border-radius: 6px; margin-bottom: 15px; }
 .notice { @apply bg-muted text-foreground; }
-.login { min-height: 100dvh; display: grid; place-items: center; padding: 24px; }
-.login .panel { width: min(100%, 390px); padding: 24px; }
-.login h1 { @apply text-xl font-semibold tracking-tight; }
+.login { min-height: 100dvh; display: grid; place-items: center; padding: 32px 24px; }
+.login-card {
+  @apply grid gap-4 rounded-xl border bg-card text-card-foreground shadow-sm;
+  width: min(100%, 390px);
+  padding: clamp(20px, 5vw, 32px);
+}
+.login-heading { @apply mb-2 grid justify-items-center gap-3 text-center; }
+.login-heading h1 { @apply text-2xl font-semibold tracking-tight; }
 .fields { display: grid; gap: 16px; padding: 20px; }
 .field, .fields label { display: grid; gap: 6px; font-size: 14px; font-weight: 500; }
 .editor-grid { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.2fr); align-items: start; gap: 16px; }

@@ -74,11 +74,15 @@ function Login({ signedIn }: { signedIn: (token: string) => void }) {
   }
 
   return <main className="login">
-    <form className="panel fields" onSubmit={(event) => void submit(event)}>
-      <Brand />
-      <h1>Sign in</h1>
-      <label>Studio password<Input type="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} /></label>
-      <Button variant="default" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</Button>
+    <form className="login-card" aria-labelledby="login-title" onSubmit={(event) => void submit(event)}>
+      <header className="login-heading">
+        <Brand />
+        <h1 id="login-title">Sign in</h1>
+      </header>
+      <label className="field">Studio password
+        <Input className="h-10" type="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} />
+      </label>
+      <Button type="submit" className="h-10" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</Button>
     </form>
   </main>;
 }
@@ -435,13 +439,13 @@ function Studio({ token, signedOut }: { token: string; signedOut: () => void }) 
               </EmptyState>}
             </>}
             {page === 'Products' && <>
-              {products.length ? <div className="overflow-hidden rounded-md border"><Table><TableHeader><TableRow><TableHead>Product</TableHead><TableHead>URL</TableHead><TableHead><span className="sr-only">Actions</span></TableHead></TableRow></TableHeader>
+              {products.length ? <div className="overflow-hidden rounded-md border"><Table><TableHeader><TableRow><TableHead scope="col" className="w-16 text-center">Logo</TableHead><TableHead>Product</TableHead><TableHead>URL</TableHead><TableHead><span className="sr-only">Actions</span></TableHead></TableRow></TableHeader>
                 <TableBody>{products.map((product) => <EditableTableRow key={product.id} onEdit={() => openProduct(product, true)}>
-                  <TableCell><div className="flex items-center gap-2">
-                    {product.logoId && <img className="size-7 shrink-0 object-contain" alt=""
+                  <TableCell>
+                    {product.logoId && <img className="mx-auto size-7 object-contain" alt=""
                       src={mediaUrl(product.logoId, assets.find(({ id }) => id === product.logoId)?.revision)} />}
-                    <strong>{product.name}</strong>
-                  </div></TableCell><TableCell className="url">{product.url}</TableCell>
+                  </TableCell>
+                  <TableCell><strong>{product.name}</strong></TableCell><TableCell className="url">{product.url}</TableCell>
                   <TableCell className="w-0" data-row-actions><div className="flex justify-end gap-1">
                     <Button variant="ghost" size="icon-sm" aria-label={`Edit ${product.name}`} title="Edit product" disabled={busy} onClick={() => openProduct(product, true)}><Pencil /></Button>
                     <DeleteIconAction label={`Delete ${product.name}`} confirmLabel="Delete product and banners" disabled={busy}
