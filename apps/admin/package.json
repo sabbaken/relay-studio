@@ -23,6 +23,7 @@
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-konva": "^19.3.2",
+    "react-router": "^8.5.5",
     "tailwind-merge": "^3.7.3",
     "tw-animate-css": "^1.5.0"
   },

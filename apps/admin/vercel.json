@@ -3,5 +3,11 @@
   "framework": "vite",
   "installCommand": "cd ../.. && npm ci",
   "buildCommand": "cd ../.. && npm exec -- turbo run build --filter=@relay/admin",
-  "outputDirectory": "dist"
+  "outputDirectory": "dist",
+  "rewrites": [
+    { "source": "/banners", "destination": "/index.html" },
+    { "source": "/banners/:bannerId", "destination": "/index.html" },
+    { "source": "/products", "destination": "/index.html" },
+    { "source": "/images", "destination": "/index.html" }
+  ]
 }

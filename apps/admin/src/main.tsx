@@ -6,15 +6,33 @@ import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarInset, Si
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './components/ui/table';
 import { DeleteIconAction, EditableTableRow, EmptyState, StudioHeader } from './components/studio-ui';
 import { Button } from './components/ui/button';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
+import { BrowserRouter, Link, Navigate, matchRoutes, useLocation, useNavigate } from 'react-router';
 import type { StudioAsset, StudioBanner, StudioDraft, StudioProduct } from '@relay/contracts';
 import { ApiError, mediaUrl, request } from './api';
 import { BannerEditor } from './banner-editor';
 import './style.css';
 
 type Page = 'Banners' | 'Products' | 'Images';
-const pages = { Banners: Megaphone, Products: Package, Images: ImageIcon };
+const pages = {
+  Banners: { icon: Megaphone, path: '/banners' },
+  Products: { icon: Package, path: '/products' },
+  Images: { icon: ImageIcon, path: '/images' },
+};
+const pageNames = Object.keys(pages) as Page[];
+const newBannerPath = '/banners/new';
+const studioRoutes = [
+  ...pageNames.map((page) => ({ path: pages[page].path, page, editor: false })),
+  { path: newBannerPath, page: 'Banners', editor: true },
+  { path: '/banners/:bannerId', page: 'Banners', editor: true },
+] satisfies { path: string; page: Page; editor: boolean }[];
+
+function bannerPath(id: string) {
+  return `/banners/${encodeURIComponent(id)}`;
+}
+
+type EditorLocationState = { fromBannerList?: boolean; editorKey?: string };
 const blankProduct = { id: '', name: '', url: '' };
 const acceptedImages = 'image/png,image/jpeg,image/webp,image/gif';
 const sessionKey = 'relay-studio-session';
@@ -53,21 +71,22 @@ function Brand() {
   return <span className="brand"><svg aria-hidden="true" width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M3 8h16l-4-4m6 12H5l4 4M19 8l-4 4M5 16l4-4" /></svg>Relay Studio</span>;
 }
 
-function StudioSidebar({ page, go, busy, signOut }: {
-  page: Page; go: (page: Page) => void; busy: boolean; signOut: () => void;
+function StudioSidebar({ page, busy, signOut }: {
+  page: Page; busy: boolean; signOut: () => void;
 }) {
   const { setOpenMobile } = useSidebar();
   return <Sidebar>
     <SidebarHeader><div className="px-2 py-2"><Brand /></div></SidebarHeader>
     <SidebarContent className="px-2">
       <nav aria-label="Studio"><SidebarMenu>
-        {(Object.keys(pages) as Page[]).map((item) => {
-          const Icon = pages[item];
+        {pageNames.map((item) => {
+          const { icon: Icon, path } = pages[item];
           return <SidebarMenuItem key={item}>
-            <SidebarMenuButton isActive={page === item} aria-current={page === item ? 'page' : undefined} onClick={() => {
-              go(item);
-              setOpenMobile(false);
-            }}><Icon /><span>{item}</span></SidebarMenuButton>
+            <SidebarMenuButton asChild isActive={page === item}>
+              <Link to={path} aria-current={page === item ? 'page' : undefined} onClick={() => setOpenMobile(false)}>
+                <Icon /><span>{item}</span>
+              </Link>
+            </SidebarMenuButton>
           </SidebarMenuItem>;
         })}
       </SidebarMenu></nav>
@@ -79,8 +98,18 @@ function StudioSidebar({ page, go, busy, signOut }: {
 }
 
 function Studio({ token, signedOut }: { token: string; signedOut: () => void }) {
-  const [page, setPage] = useState<Page>('Banners');
-  const [editor, setEditor] = useState<{ key: string; banner: StudioBanner | null } | null>(null);
+  const location = useLocation();
+  const navigate = useNavigate();
+  const match = matchRoutes(studioRoutes, location)?.[0];
+  const page = match?.route.page ?? 'Banners';
+  const bannerId = match?.params.bannerId;
+  const editorState = location.state as EditorLocationState | null;
+  const editorKey = editorState?.editorKey ?? bannerId ?? 'new';
+  const activeLocation = useRef(location.key);
+  useLayoutEffect(() => {
+    activeLocation.current = location.key;
+    return () => { activeLocation.current = ''; };
+  }, [location.key]);
   const [products, setProducts] = useState<StudioProduct[]>([]);
   const [banners, setBanners] = useState<StudioBanner[]>([]);
   const [assets, setAssets] = useState<StudioAsset[]>([]);
@@ -89,6 +118,7 @@ function Studio({ token, signedOut }: { token: string; signedOut: () => void }) 
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const imageUpload = useRef<HTMLInputElement>(null);
 
   async function api<T>(path: string, method?: string, body?: unknown) {
@@ -107,10 +137,11 @@ function Studio({ token, signedOut }: { token: string; signedOut: () => void }) 
     setProducts(nextProducts);
     setBanners(nextBanners);
     setAssets(nextAssets);
+    setLoadError('');
   }
 
   useEffect(() => {
-    void refresh().catch((reason: Error) => setError(reason.message)).finally(() => setLoading(false));
+    void refresh().catch((reason: Error) => setLoadError(reason.message)).finally(() => setLoading(false));
   }, [token]);
 
   async function action(run: () => Promise<void>) {
@@ -125,13 +156,11 @@ function Studio({ token, signedOut }: { token: string; signedOut: () => void }) 
     }
   }
 
-  function go(next: Page) {
-    setPage(next);
-    setEditor(null);
+  useEffect(() => {
     setProductForm(null);
     setAssetEditor(null);
     setError('');
-  }
+  }, [location.pathname]);
 
   async function upload(file: File) {
     const data = new FormData();
@@ -172,16 +201,19 @@ function Studio({ token, signedOut }: { token: string; signedOut: () => void }) 
   }
 
   async function saveBanner(value: StudioDraft, publish: boolean) {
-    const id = editor?.banner?.id;
+    const id = bannerId;
     const path = id ? `banners/${encodeURIComponent(id)}` : 'banners';
     const result = await api<StudioBanner>(publish ? `${path}/publish` : path, publish || !id ? 'POST' : 'PUT', value);
     setBanners((current) => id ? current.map((item) => item.id === id ? result : item) : [...current, result]);
-    setEditor((current) => current?.key === editor?.key && current ? { ...current, banner: result } : current);
+    if (!id && activeLocation.current === location.key) {
+      // Preserve the editor instance through the first save, including save-and-translate.
+      void navigate(bannerPath(result.id), { replace: true, state: { ...editorState, editorKey } });
+    }
     return result;
   }
 
   function openBanner(banner: StudioBanner) {
-    setEditor({ key: banner.id, banner });
+    void navigate(bannerPath(banner.id), { state: { fromBannerList: true } });
   }
 
   function duplicateBanner({ targetProductId, format, draft }: StudioBanner) {
@@ -201,23 +233,37 @@ function Studio({ token, signedOut }: { token: string; signedOut: () => void }) 
   async function translateBanner(id: string, locale?: StudioDraft['draft']['sourceLocale']) {
     const result = await api<StudioBanner>(`banners/${encodeURIComponent(id)}/translations`, 'POST', { locale });
     setBanners((current) => current.map((item) => item.id === id ? result : item));
-    setEditor((current) => current?.banner?.id === id ? { ...current, banner: result } : current);
     return result;
   }
 
-  if (editor) return <main className="min-w-0">
-    <BannerEditor key={editor.key} banner={editor.banner} products={products} assets={assets}
-      upload={upload} save={saveBanner} translate={translateBanner} back={() => go('Banners')} />
-  </main>;
+  if (!match) return <Navigate to={pages.Banners.path} replace />;
+
+  if (match.route.editor) {
+    const banner = banners.find(({ id }) => id === bannerId) ?? null;
+    const back = () => {
+      if (editorState?.fromBannerList) void navigate(-1);
+      else void navigate(pages.Banners.path, { replace: true });
+    };
+
+    return <main className="min-w-0">
+      {loading ? <p role="status">Loading Studio…</p> :
+        loadError || (bannerId && !banner) ? <div className="workspace">
+          <p role="alert">{loadError || 'Banner not found.'}</p>
+          <Button variant="outline" onClick={back}>Back to banners</Button>
+        </div> :
+        <BannerEditor key={editorKey} banner={banner} products={products} assets={assets}
+          upload={upload} save={saveBanner} translate={translateBanner} back={back} />}
+    </main>;
+  }
 
   return <SidebarProvider>
-    <StudioSidebar page={page} go={go} busy={busy} signOut={() => void action(async () => {
+    <StudioSidebar page={page} busy={busy} signOut={() => void action(async () => {
       await api('session', 'DELETE');
       signedOut();
     })} />
     <SidebarInset className="min-w-0">
         <StudioHeader title={page}>
-          {!loading && page === 'Banners' && <Button size="sm" disabled={!products.length} onClick={() => setEditor({ key: 'new', banner: null })}>
+          {!loading && page === 'Banners' && <Button size="sm" disabled={!products.length} onClick={() => void navigate(newBannerPath, { state: { fromBannerList: true } })}>
             <Plus />New banner
           </Button>}
           {!loading && page === 'Products' && <Button size="sm" disabled={busy} onClick={() => openProduct(blankProduct, false)}>
@@ -233,6 +279,7 @@ function Studio({ token, signedOut }: { token: string; signedOut: () => void }) 
           </>}
         </StudioHeader>
         <div className="workspace">
+          {loadError && <p className="error" role="alert">{loadError}</p>}
           {error && !assetEditor && !productForm && <p className="error" role="alert">{error}</p>}
           {loading ? <p role="status">Loading Studio…</p> : <>
             {page === 'Banners' && <>
@@ -257,7 +304,7 @@ function Studio({ token, signedOut }: { token: string; signedOut: () => void }) 
                   </TableCell>
                 </EditableTableRow>)}</TableBody>
               </Table></div> : <EmptyState icon={Megaphone} title="No banners yet" description={products.length ? 'Create your first banner.' : 'Register a product to create a banner.'}>
-                {!products.length && <Button variant="outline" onClick={() => go('Products')}>Go to products</Button>}
+                {!products.length && <Button asChild variant="outline"><Link to={pages.Products.path}>Go to products</Link></Button>}
               </EmptyState>}
             </>}
             {page === 'Products' && <>
@@ -392,4 +439,4 @@ function App() {
   }} />;
 }
 
-createRoot(document.getElementById('root')!).render(<App />);
+createRoot(document.getElementById('root')!).render(<BrowserRouter><App /></BrowserRouter>);
