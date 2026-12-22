@@ -11,6 +11,7 @@ import { bannerFormats, bannerSizes, layerText, localizeLayers, supportedLocales
 import { BannerView } from '@sabbaken/relay';
 import { mediaUrl } from './api';
 import toast from 'react-hot-toast';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from './components/ui/dialog';
 
 function sizeLabel(format: StudioDraft['format']) {
   const { width, height } = bannerSizes[format];
@@ -93,6 +94,8 @@ export function BannerEditor({ banner, products, assets, upload, save, translate
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [selectedLocale, setSelectedLocale] = useState<BannerContent['sourceLocale'] | null>(null);
+  const [translationDialogOpen, setTranslationDialogOpen] = useState(false);
+  const [translationLocales, setTranslationLocales] = useState<SupportedLocale[]>([]);
   const { draft, format, targetProductId } = value;
   const locale = selectedLocale ?? draft.sourceLocale;
   const canTranslate = !!targetProductId && draft.layers?.some((layer) => (layer.kind === 'text' || layer.kind === 'button') && layer.text.trim());
@@ -200,6 +203,29 @@ export function BannerEditor({ banner, products, assets, upload, save, translate
     });
   }
 
+  function openTranslationDialog() {
+    setTranslationLocales(supportedLocales.map(({ code }) => code).filter((code) => code !== draft.sourceLocale));
+    setTranslationDialogOpen(true);
+  }
+
+  async function generateSelected() {
+    if (!translationLocales.length) return;
+    setTranslationDialogOpen(false);
+    await perform(async () => {
+      setNotice('Generating translations…');
+      try {
+        const saved = await save(value, false);
+        let translated = saved;
+        for (const code of translationLocales) translated = await translate(translated.id, code);
+        acceptSaved(translated);
+        setNotice(`Translations generated for ${translationLocales.length} ${translationLocales.length === 1 ? 'language' : 'languages'}`);
+      } catch (reason) {
+        setNotice('');
+        throw reason;
+      }
+    });
+  }
+
   const previewLocales = supportedLocales.filter(({ code }) => code === draft.sourceLocale ||
     draft.translations[code] != null || draft.layers?.some((layer) => layer.localizedText?.[code] !== undefined));
   function removeLocalization(code: SupportedLocale) {
@@ -296,7 +322,7 @@ export function BannerEditor({ banner, products, assets, upload, save, translate
               </div>
               <div className="field"><label htmlFor="preview-language">Editing language</label>{languagePicker}</div>
               <div className="actions">
-                <Button variant="outline" disabled={!canTranslate} onClick={() => void generate()}>Generate translations</Button>
+                <Button variant="outline" disabled={!canTranslate || busy} onClick={openTranslationDialog}>Generate translations</Button>
                 {locale !== draft.sourceLocale && <Button variant="outline" disabled={!canTranslate} onClick={() => void generate(locale)}>Translate this language</Button>}
               </div>
               {draft.layers?.filter((layer) => layer.kind === 'text' || layer.kind === 'button').map((layer, index) => {
@@ -341,6 +367,29 @@ export function BannerEditor({ banner, products, assets, upload, save, translate
         </div>
       </div>
     </div>
+    <Dialog open={translationDialogOpen} onOpenChange={setTranslationDialogOpen}>
+      <DialogContent aria-describedby="translation-dialog-description">
+        <DialogHeader>
+          <DialogTitle>Generate translations</DialogTitle>
+          <DialogDescription id="translation-dialog-description">Choose the languages to regenerate. Existing translations for selected languages will be replaced.</DialogDescription>
+        </DialogHeader>
+        <div className="grid max-h-[50vh] grid-cols-2 gap-2 overflow-y-auto sm:grid-cols-3">
+          {supportedLocales.filter(({ code }) => code !== draft.sourceLocale).map(({ code, name }) => (
+            <label key={code} className="flex cursor-pointer items-center gap-2 rounded-md border p-2 text-sm">
+              <input type="checkbox" checked={translationLocales.includes(code)} onChange={(event) => setTranslationLocales((current) =>
+                event.target.checked ? [...current, code] : current.filter((item) => item !== code))} />
+              <span>{languageFlags[code]} {name}</span>
+            </label>
+          ))}
+        </div>
+        <DialogFooter>
+          <Button type="button" variant="outline" disabled={busy} onClick={() => setTranslationDialogOpen(false)}>Cancel</Button>
+          <Button type="button" disabled={busy || translationLocales.length === 0} onClick={() => void generateSelected()}>
+            Generate {translationLocales.length ? `(${translationLocales.length})` : ''}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
     <div hidden={!canvasOpen}>
       <BannerCanvas key={`${format}-${draft.sourceLocale}`} size={bannerSizes[format]} background={draft.backgroundColor}
         layers={draft.layers ?? []} locale={locale} sourceLocale={draft.sourceLocale} assetUrl={previewImage} assets={assets}
