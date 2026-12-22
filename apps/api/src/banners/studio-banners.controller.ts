@@ -65,7 +65,7 @@ export class StudioBannersController {
     }
     const [translations, translatedLayers] = await Promise.all([
       needsLegacyCopy && copy?.title && copy.buttonText ? this.translator.translate(copy, draft.sourceLocale, targets) : {},
-      textLayers.length ? this.translator.translateLayers(textLayers.map((layer) => layer.text), draft.sourceLocale, targets) : null,
+      textLayers.length ? this.translator.translateLayers(textLayers.map(({ name, text, kind }) => ({ name: name?.trim() || (kind === 'button' ? 'buttonText' : 'text'), value: text })), draft.sourceLocale, targets) : null,
     ]);
     const layerTranslations = new Map(textLayers.map((layer, index) => [
       layer.id, Object.fromEntries(targets.map((target) => [target, translatedLayers?.[target][index]])),

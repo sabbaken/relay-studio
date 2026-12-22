@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { bannerFormats, bannerTemplates, supportedLocales, type BannerCopy, type BannerLayer, type StudioDraft, type SupportedLocale } from '@relay/contracts';
+import { bannerFormats, bannerTemplates, layerAnchors, supportedLocales, type BannerCopy, type BannerLayer, type LayerAnchor, type StudioDraft, type SupportedLocale } from '@relay/contracts';
 import { record, string, webUrl } from '../../common/validation';
 
 function color(value: unknown) {
@@ -29,7 +29,7 @@ function localizedText(value: unknown) {
   return Object.fromEntries(supportedLocales.flatMap(({ code }) => {
     if (!Object.hasOwn(input, code)) return [];
     const text = string(input[code], 'Translated layer text', 500, true);
-    return text ? [[code, text]] : [];
+    return [[code, text]];
   }));
 }
 
@@ -43,6 +43,7 @@ function layers(value: unknown): BannerLayer[] {
     ids.add(id);
     return {
       id,
+      ...(layer.name === undefined ? {} : { name: string(layer.name, 'Layer name', 100, true) }),
       kind: choice(layer.kind, ['image', 'button', 'text'], 'layer type'),
       x: number(layer.x, -10000, 10000, 'X position'),
       y: number(layer.y, -10000, 10000, 'Y position'),
@@ -63,6 +64,10 @@ function layers(value: unknown): BannerLayer[] {
       fontSize: number(layer.fontSize, 1, 200, 'font size'),
       bold: layer.bold === true,
       padding: number(layer.padding, 0, 100, 'padding'),
+      ...(layer.paddingX === undefined ? {} : { paddingX: number(layer.paddingX, 0, 100, 'horizontal padding') }),
+      ...(layer.contentAnchor === undefined ? {} : {
+        contentAnchor: choice(layer.contentAnchor, Object.keys(layerAnchors) as LayerAnchor[], 'content anchor'),
+      }),
       radius: number(layer.radius, 0, 100, 'corner radius'),
       align: choice(layer.align, ['left', 'center', 'right'], 'alignment'),
       fit: choice(layer.fit, ['contain', 'cover', 'fill'], 'image fit'),

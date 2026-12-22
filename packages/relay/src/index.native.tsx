@@ -3,7 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useRef, useState, type Ref } from 'react';
 import { v4 as randomUUID } from 'uuid';
 import { AppState, Image, Linking, Pressable, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
-import { bannerAspectRatios, bannerSizes, layerText, type PublishedBanner } from '../../contracts/src';
+import { bannerAspectRatios, bannerSizes, buttonContentLayout, layerText, type BannerLayer, type PublishedBanner } from '../../contracts/src';
 import { clientIdKey, useBanner, type RelayBannerRequest, type TrackBannerEvent } from './use-banner';
 
 export interface RelayBannerProps extends RelayBannerRequest {
@@ -30,36 +30,56 @@ function BannerLayers({ banner, style, element, onClick }: BannerViewProps & {
   const scale = width / size.width;
   return <View ref={element} collapsable={false} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
     style={[{ width: '100%', aspectRatio: size.width / size.height, overflow: 'hidden', backgroundColor: banner.backgroundColor }, style]}>
-    {width > 0 && banner.layers?.map((layer) => {
-      const uri = layer.assetId ? banner.layerAssets?.[layer.assetId] : undefined;
-      const text = layerText(layer, banner.copy);
-      const content = layer.kind === 'image' ?
-        (uri && <Image source={{ uri }} accessibilityLabel={layer.alt}
-          resizeMode={layer.fit === 'fill' ? 'stretch' : layer.fit}
-          style={{ width: '100%', height: '100%', borderRadius: layer.radius * scale }} />) :
-        <Text style={{
-          color: layer.color, fontSize: layer.fontSize * scale, lineHeight: layer.fontSize * scale * 1.15,
-          includeFontPadding: false, fontFamily: layer.fontFamily,
-          fontWeight: layer.bold ? '700' : '400', textAlign: layer.align,
-        }}>{text}</Text>;
-      const box = {
-        width: '100%', height: '100%', overflow: 'hidden',
-        borderRadius: layer.radius * scale,
-        padding: layer.kind === 'image' ? 0 : layer.padding * scale,
-        ...(layer.kind === 'button' && { backgroundColor: layer.fill, justifyContent: 'center' }),
-      } satisfies ViewStyle;
-      return <View key={layer.id} pointerEvents={layer.href ? 'box-none' : 'none'} style={{
-        position: 'absolute', left: layer.x * scale, top: layer.y * scale,
-        width: layer.width * scale, height: layer.height * scale,
-        transform: [{ rotate: `${layer.rotation}deg` }], transformOrigin: 'top left',
-      }}>
-        {layer.href ? <Pressable accessibilityRole="link" accessibilityLabel={layer.kind === 'image' ? layer.alt : text}
-          onPress={() => { onClick?.(); void Linking.openURL(layer.href).catch(() => undefined); }}
-          style={({ pressed }) => [box, pressed && { opacity: 0.8, transform: [{ scale: 0.96 }] }]}>
-          {content}
-        </Pressable> : <View style={box}>{content}</View>}
-      </View>;
-    })}
+    {width > 0 && banner.layers?.map((layer) => <NativeBannerLayer key={layer.id} layer={layer}
+      banner={banner} scale={scale} width={width} onClick={onClick} />)}
+  </View>;
+}
+
+function NativeBannerLayer({ layer, banner, scale, width, onClick }: {
+  layer: BannerLayer;
+  banner: PublishedBanner;
+  scale: number;
+  width: number;
+  onClick?: () => void;
+}) {
+  const layout = buttonContentLayout(layer);
+  const [measured, setMeasured] = useState({ width: 0, height: 0 });
+  const uri = layer.assetId ? banner.layerAssets?.[layer.assetId] : undefined;
+  const text = layerText(layer, banner.copy);
+  const content = layer.kind === 'image' ?
+    (uri && <Image source={{ uri }} accessibilityLabel={layer.alt}
+      resizeMode={layer.fit === 'fill' ? 'stretch' : layer.fit}
+      style={{ width: '100%', height: '100%', borderRadius: layer.radius * scale }} />) :
+    <Text style={{
+      color: layer.color, fontSize: layer.fontSize * scale, lineHeight: layer.fontSize * scale * 1.15,
+      includeFontPadding: false, fontFamily: layer.fontFamily,
+      fontWeight: layer.bold ? '700' : '400', textAlign: layer.align,
+    }}>{layout && !text ? '\u00a0' : text}</Text>;
+  const box = {
+    ...(!layout && { width: '100%', height: '100%' }),
+    overflow: 'hidden',
+    borderRadius: layer.radius * scale,
+    paddingHorizontal: layer.kind === 'image' ? 0 : (layout?.paddingX ?? layer.padding) * scale,
+    paddingVertical: layer.kind === 'image' ? 0 : (layout?.paddingY ?? layer.padding) * scale,
+    ...(layer.kind === 'button' && { backgroundColor: layer.fill, justifyContent: 'center' }),
+  } satisfies ViewStyle;
+  return <View pointerEvents={layer.href ? 'box-none' : 'none'} onLayout={layout ? (event) => {
+    const { width, height } = event.nativeEvent.layout;
+    setMeasured((previous) => previous.width === width && previous.height === height ? previous : { width, height });
+  } : undefined} style={{
+    position: 'absolute', top: layout ? 0 : layer.y * scale, left: layout ? 0 : layer.x * scale,
+    ...(layout ? { maxWidth: width, alignSelf: 'flex-start' } : { width: layer.width * scale, height: layer.height * scale }),
+    transformOrigin: 'top left',
+    transform: layout ? [
+      { translateX: layer.x * scale }, { translateY: layer.y * scale }, { rotate: `${layer.rotation}deg` },
+      { translateX: -layout.anchorX * measured.width }, { translateY: -layout.anchorY * measured.height },
+    ] : [{ rotate: `${layer.rotation}deg` }],
+  }}>
+    {layer.href ? <Pressable accessibilityRole="link" accessibilityLabel={layer.kind === 'image' ? layer.alt : text}
+      onPress={() => { onClick?.(); void Linking.openURL(layer.href).catch(() => undefined); }}
+      style={({ pressed }) => [box, pressed && { opacity: 0.8, transform: [{ scale: 0.96 }] }]}>
+      {content}
+    </Pressable> : <View style={box}>{content}</View>}
   </View>;
 }
 

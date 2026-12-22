@@ -10,7 +10,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { StudioAsset, StudioBanner, StudioDraft, StudioProduct } from '@relay/contracts';
 import { ApiError, mediaUrl, request } from './api';
-import { BannerEditor, templateNames } from './banner-editor';
+import { BannerEditor } from './banner-editor';
 import './style.css';
 
 type Page = 'Banners' | 'Products' | 'Images';
@@ -239,7 +239,9 @@ function Studio({ token, signedOut }: { token: string; signedOut: () => void }) 
               {banners.length ? <div className="overflow-hidden rounded-md border"><Table>
                 <TableHeader><TableRow><TableHead>Banner</TableHead><TableHead>Format</TableHead><TableHead>Status</TableHead><TableHead>Impressions</TableHead><TableHead>Clicks</TableHead><TableHead><span className="sr-only">Actions</span></TableHead></TableRow></TableHeader>
                 <TableBody>{banners.map((banner) => <EditableTableRow key={banner.id} onEdit={() => openBanner(banner)}>
-                  <TableCell><strong>{banner.draft.translations[banner.draft.sourceLocale]?.title || products.find(({ id }) => id === banner.targetProductId)?.name || banner.targetProductId}</strong><small className="block text-muted-foreground">{banner.draft.layers ? 'Canvas' : templateNames[banner.draft.template]}</small></TableCell>
+                  <TableCell><strong>{banner.draft.layers?.find(({ name }) => name === 'title')?.text ||
+                    banner.draft.translations[banner.draft.sourceLocale]?.title ||
+                    products.find(({ id }) => id === banner.targetProductId)?.name || banner.targetProductId}</strong></TableCell>
                   <TableCell className="capitalize">{banner.format}</TableCell>
                   <TableCell><Badge variant={banner.published ? 'default' : 'secondary'}>{banner.published ? 'Published' : 'Draft'}</Badge></TableCell>
                   <TableCell>{banner.impressions.toLocaleString()}</TableCell>

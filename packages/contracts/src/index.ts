@@ -33,8 +33,23 @@ export interface BannerCopy {
   buttonText: string;
 }
 
+export const layerAnchors = {
+  'top-left': [0, 0],
+  'top-center': [0.5, 0],
+  'top-right': [1, 0],
+  'center-left': [0, 0.5],
+  center: [0.5, 0.5],
+  'center-right': [1, 0.5],
+  'bottom-left': [0, 1],
+  'bottom-center': [0.5, 1],
+  'bottom-right': [1, 1],
+} as const;
+
+export type LayerAnchor = keyof typeof layerAnchors;
+
 export interface BannerLayer {
   id: string;
+  name?: string;
   kind: 'text' | 'button' | 'image';
   x: number;
   y: number;
@@ -53,13 +68,23 @@ export interface BannerLayer {
   fontSize: number;
   bold: boolean;
   padding: number;
+  paddingX?: number;
+  /** When set on a button, x/y are the position of this anchor and size follows its text. */
+  contentAnchor?: LayerAnchor;
   radius: number;
   align: 'left' | 'center' | 'right';
   fit: 'contain' | 'cover' | 'fill';
 }
 
+export function buttonContentLayout(layer: BannerLayer) {
+  if (layer.kind !== 'button' || !layer.contentAnchor) return undefined;
+  const [anchorX, anchorY] = layerAnchors[layer.contentAnchor];
+  return { anchorX, anchorY, paddingX: layer.paddingX ?? layer.padding, paddingY: layer.padding };
+}
+
 export function layerText(layer: BannerLayer, copy: BannerCopy | null | undefined, locale?: SupportedLocale) {
-  return (locale && layer.localizedText?.[locale]) || (layer.copyField && copy?.[layer.copyField]) || layer.text;
+  const localized = locale ? layer.localizedText?.[locale] : undefined;
+  return localized ?? ((layer.copyField && copy?.[layer.copyField]) || layer.text);
 }
 
 export function localizeLayers(content: BannerContent, locale: SupportedLocale) {

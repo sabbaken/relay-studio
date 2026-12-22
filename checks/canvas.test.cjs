@@ -20,7 +20,7 @@ test('canvas locales share geometry, assets and destinations and resolve their o
     if (!String(url).startsWith('https://ai-gateway.vercel.sh/')) return realFetch(url, options);
     const request = JSON.parse(options.body);
     const input = JSON.parse(request.prompt.find(({ role }) => role === 'user').content[0].text);
-    assert.deepEqual(input, { source: 'en', targets: ['pl'], texts: ['iOS', 'Android'] });
+    assert.deepEqual(input, { source: 'en', targets: ['pl'], texts: [{ name: 'iosButton', value: 'iOS' }, { name: 'buttonText', value: 'Android' }] });
     return Response.json({
       content: [{ type: 'text', text: JSON.stringify({ pl: ['Pobierz na iOS', 'Pobierz na Androida'] }) }],
       finishReason: { unified: 'stop', raw: 'stop' },
@@ -57,7 +57,7 @@ test('canvas locales share geometry, assets and destinations and resolve their o
       fontSize: 13, bold: true, padding: 3, radius: 4, align: 'center', fit: 'contain',
     };
     const layers = [
-      { ...base, id: 'ios', kind: 'button', text: 'iOS', href: 'https://example.com/ios' },
+      { ...base, id: 'ios', name: 'iosButton', kind: 'button', contentAnchor: 'bottom-right', paddingX: 8, text: 'iOS', href: 'https://example.com/ios' },
       { ...base, id: 'android', kind: 'button', x: 105, text: 'Android', href: 'https://example.com/android' },
       { ...base, id: 'chrome', kind: 'image', x: 8, y: 170, text: '', alt: 'Chrome Web Store',
         assetId: asset.id, href: 'https://example.com/chrome' },
@@ -101,6 +101,8 @@ test('canvas locales share geometry, assets and destinations and resolve their o
     assert.equal(markup.match(/<a /g).length, 3);
     for (const layer of layers) assert.ok(markup.includes(`href="${layer.href}"`));
     assert.ok(markup.includes('alt="Chrome Web Store"'));
+    assert.ok(markup.includes('width:max-content'));
+    assert.ok(markup.includes('translate(-100%, -100%)'));
     const invalid = await studio(path, 'PUT', {
       ...payload, draft: { ...payload.draft, layers: [{ ...layers[0], href: 'javascript:alert(1)' }] },
     });

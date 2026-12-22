@@ -9,8 +9,12 @@
     "dev": "vite"
   },
   "dependencies": {
+    "@dnd-kit/core": "^6.3.1",
+    "@dnd-kit/sortable": "^10.0.0",
+    "@dnd-kit/utilities": "^3.2.2",
     "@relay/contracts": "^0.1.0",
     "@sabbaken/relay": "^0.1.0",
+    "@tanstack/react-hotkeys": "^0.9.1",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "konva": "^10.14.0",
