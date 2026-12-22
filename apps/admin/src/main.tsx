@@ -459,13 +459,18 @@ function Studio({ token, signedOut }: { token: string; signedOut: () => void }) 
               </EmptyState>}
             </>}
             {page === 'Products' && <>
-              {products.length ? <div className="overflow-hidden rounded-md border"><Table><TableHeader><TableRow><TableHead scope="col" className="w-16 text-center">Logo</TableHead><TableHead>Product</TableHead><TableHead>URL</TableHead><TableHead><span className="sr-only">Actions</span></TableHead></TableRow></TableHeader>
+              {products.length ? <div className="overflow-hidden rounded-md border"><Table><TableHeader><TableRow><TableHead scope="col" className="w-16 text-center">Logo</TableHead><TableHead>Product</TableHead><TableHead>Product ID</TableHead><TableHead>URL</TableHead><TableHead><span className="sr-only">Actions</span></TableHead></TableRow></TableHeader>
                 <TableBody>{products.map((product) => <EditableTableRow key={product.id} onEdit={() => openProduct(product, true)}>
                   <TableCell>
                     {product.logoId && <img className="mx-auto size-7 object-contain" alt=""
                       src={mediaUrl(product.logoId, assets.find(({ id }) => id === product.logoId)?.revision)} />}
                   </TableCell>
-                  <TableCell><strong>{product.name}</strong></TableCell><TableCell className="url">{product.url}</TableCell>
+                  <TableCell><strong>{product.name}</strong></TableCell>
+                  <TableCell><div className="flex items-center gap-1.5"><code className="text-xs">{product.id}</code><Button type="button" variant="ghost" size="icon-sm" aria-label={`Copy product ID ${product.id}`} title="Copy product ID" onClick={(event) => {
+                    event.stopPropagation();
+                    void navigator.clipboard.writeText(product.id).then(() => toast.success('Product ID copied')).catch(() => toast.error('Could not copy product ID'));
+                  }}><Copy /></Button></div></TableCell>
+                  <TableCell className="url">{product.url}</TableCell>
                   <TableCell className="w-0" data-row-actions><div className="flex justify-end gap-1">
                     <Button variant="ghost" size="icon-sm" aria-label={`Edit ${product.name}`} title="Edit product" disabled={busy} onClick={() => openProduct(product, true)}><Pencil /></Button>
                     <ResetAnalyticsAction label={`Reset analytics for ${product.name}`}
