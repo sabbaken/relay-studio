@@ -1,4 +1,4 @@
-const defaultApiUrl = import.meta.env.DEV ? 'http://localhost:3000' : 'https://relay.doublesbus.com';
+const defaultApiUrl = import.meta.env.DEV ? 'http://localhost:3000' : 'https://relay.doublesubs.com';
 
 export const apiUrl = (import.meta.env.VITE_RELAY_API_URL || defaultApiUrl).replace(/\/$/, '');
 

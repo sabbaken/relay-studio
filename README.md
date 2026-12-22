@@ -26,7 +26,7 @@ Relay stores a randomly generated installation ID in browser local storage or Re
 
 ## Relay Studio
 
-Studio uses `http://localhost:3000` during development and `https://relay.doublesbus.com` in production builds. Set `VITE_RELAY_API_URL` if the API runs at a different address. To sign in locally, set `RELAY_STUDIO_PASSWORD_HASH` in `apps/api/.env` using the format `scrypt:<32 hex salt characters>:<64 hex key characters>` (N=131072, r=8, p=1). Run `npm run dev`, then enter the original password at `http://localhost:5173`. Studio sessions expire after eight hours or when the API restarts.
+Studio uses `http://localhost:3000` during development and `https://relay.doublesubs.com` in production builds. Set `VITE_RELAY_API_URL` if the API runs at a different address. To sign in locally, set `RELAY_STUDIO_PASSWORD_HASH` in `apps/api/.env` using the format `scrypt:<32 hex salt characters>:<64 hex key characters>` (N=131072, r=8, p=1). Run `npm run dev`, then enter the original password at `http://localhost:5173`. Studio sessions expire after eight hours or when the API restarts.
 
 Studio saves uploaded PNG, JPEG, WebP and GIF images up to 10 MB in the `media` subdirectory of `RELAY_DATA_DIR`. Keep that directory and the SQLite database on the same persistent volume. Asset URLs serve uploaded files directly to product clients. Saving a draft leaves the public snapshot available until the next publication.
 
