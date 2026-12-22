@@ -70,6 +70,12 @@ input[type=color] { padding: 3px 5px; }
 .preview { padding: 16px; gap: 16px; }
 .preview-language { display: grid; min-width: 0; gap: 6px; }
 .preview-language h3 { font-size: 14px; font-weight: 500; }
+.preview-language-header { @apply flex min-h-8 items-center justify-between gap-2; }
+@media (hover: hover) {
+  .preview-language-remove { opacity: 0; pointer-events: none; }
+  .preview-language:hover .preview-language-remove,
+  .preview-language:focus-within .preview-language-remove { opacity: 1; pointer-events: auto; }
+}
 .preview-area { @apply overflow-x-auto rounded-md bg-muted p-3; }
 .preview-frame { @apply mx-auto ring-1 ring-foreground/25; }
 .preview-frame > a { height: 100%; }

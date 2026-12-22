@@ -1,6 +1,6 @@
 import { productLogoLayer, productLogoLayerId, productNameLayerId, reflowTemplate, templateLayers } from './banner-template';
 import { BannerCanvas, legacyLayers, unlinkTemplateCopy } from './banner-canvas';
-import { PencilRuler } from 'lucide-react';
+import { PencilRuler, Trash2 } from 'lucide-react';
 import { Card, CardTitle } from './components/ui/card';
 import { Input } from './components/ui/input';
 import { Textarea } from './components/ui/textarea';
@@ -200,20 +200,29 @@ export function BannerEditor({ banner, products, assets, upload, save, translate
   const previewLocales = supportedLocales.filter(({ code }) => code === draft.sourceLocale ||
     draft.translations[code] != null || draft.layers?.some((layer) => layer.localizedText?.[code] !== undefined));
   function removeLocalization(code: SupportedLocale) {
-    if (code === draft.sourceLocale) return;
+    if (previewLocales.length < 2) return;
+    const index = previewLocales.findIndex((locale) => locale.code === code);
+    const replacement = code === draft.sourceLocale ? previewLocales[(index + 1) % previewLocales.length] : undefined;
+    const sourceLocale = replacement?.code ?? draft.sourceLocale;
+    const sourceCopy = draft.translations[sourceLocale] ?? draft.translations[draft.sourceLocale];
     const translations = { ...draft.translations };
     delete translations[code];
     update({
+      sourceLocale,
       translations,
       layers: draft.layers?.map((layer) => {
-        if (!layer.localizedText || !Object.hasOwn(layer.localizedText, code)) return layer;
+        const text = replacement && (layer.kind === 'text' || layer.kind === 'button')
+          ? layerText(layer, sourceCopy, sourceLocale)
+          : layer.text;
+        if (!layer.localizedText) return text === layer.text ? layer : { ...layer, text };
         const localizedText = { ...layer.localizedText };
         delete localizedText[code];
-        return { ...layer, localizedText };
+        if (replacement) delete localizedText[sourceLocale];
+        return { ...layer, text, localizedText };
       }),
     });
-    setSelectedLocale(null);
-    setNotice('Localization removed from draft');
+    setSelectedLocale((selected) => selected === code ? null : selected);
+    setNotice(replacement ? `Localization removed from draft. Source language is now ${replacement.name}.` : 'Localization removed from draft');
   }
 
   const previewBanner = {
@@ -283,12 +292,9 @@ export function BannerEditor({ banner, products, assets, upload, save, translate
                 }} />
               </div>
               <div className="field"><label htmlFor="preview-language">Editing language</label>{languagePicker}</div>
-              {locale === draft.sourceLocale && <p>To remove the source language, choose another source language first.</p>}
               <div className="actions">
                 <Button variant="outline" disabled={!canTranslate} onClick={() => void generate()}>Generate translations</Button>
                 {locale !== draft.sourceLocale && <Button variant="outline" disabled={!canTranslate} onClick={() => void generate(locale)}>Translate this language</Button>}
-                {locale !== draft.sourceLocale && previewLocales.some(({ code }) => code === locale) &&
-                  <Button variant="outline" onClick={() => removeLocalization(locale)}>Remove localization</Button>}
               </div>
               {draft.layers?.filter((layer) => layer.kind === 'text' || layer.kind === 'button').map((layer, index) => {
                 const fieldId = `localized-layer-${index}`;
@@ -309,7 +315,15 @@ export function BannerEditor({ banner, products, assets, upload, save, translate
           <Card className="preview">
             <CardTitle>Web preview</CardTitle>
             {previewLocales.map(({ code, name }) => <section key={code} className="preview-language">
-              <h3 lang={code}>{name}</h3>
+              <div className="preview-language-header">
+                <h3 lang={code}>{name}</h3>
+                {previewLocales.length > 1 && <Button type="button" variant="ghost" size="icon-sm"
+                  className="preview-language-remove text-destructive hover:text-destructive"
+                  aria-label={`Remove ${name} localization`} title={`Remove ${name} localization`}
+                  onClick={() => removeLocalization(code)}>
+                  <Trash2 />
+                </Button>}
+              </div>
               <div className="preview-area canvas-preview-link">
                 <div className="preview-frame" style={bannerSizes[format]} inert>
                   <BannerView banner={{ ...previewBanner, locale: code, layers: localizeLayers(draft, code) }} />
