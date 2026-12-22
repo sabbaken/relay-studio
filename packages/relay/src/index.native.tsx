@@ -52,7 +52,7 @@ function BannerLink({ banner, style, element, onClick }: BannerViewProps & {
         flexDirection: strip ? 'row' : 'column', alignItems: strip ? 'center' : 'flex-start',
         justifyContent: 'space-between', flexShrink: 1, flexGrow: strip ? 1 : 0, gap: 4,
       }}>
-        <Text numberOfLines={strip ? 1 : 2} style={{ color: banner.textColor, fontWeight: '700', flexShrink: 1 }}>
+        <Text numberOfLines={strip ? 1 : 2} style={{ color: banner.textColor, fontWeight: '700', flexShrink: 1, ...(strip && { fontSize: 12 }) }}>
           {banner.copy.title}
         </Text>
         {!strip && banner.copy.description && <Text numberOfLines={2} style={{ color: banner.textColor }}>
@@ -61,6 +61,7 @@ function BannerLink({ banner, style, element, onClick }: BannerViewProps & {
         <Text numberOfLines={1} style={{
           maxWidth: strip ? '50%' : '100%', paddingHorizontal: 8, paddingVertical: strip ? 0 : 4,
           backgroundColor: banner.buttonColor, color: banner.buttonTextColor, borderRadius: 4,
+          ...(strip && { fontSize: 12 }),
         }}>{banner.copy.buttonText}</Text>
       </View>}
     </Pressable>

@@ -4,6 +4,6 @@
   "tasks": {
     "build": { "dependsOn": ["^build"], "outputs": ["dist/**"], "env": ["VITE_RELAY_API_URL"] },
     "check": { "dependsOn": ["^build"], "outputs": [] },
-    "dev": { "dependsOn": ["^build"], "cache": false, "persistent": true, "passThroughEnv": ["PORT", "HOST", "RELAY_DATA_DIR", "RELAY_PUBLIC_ORIGIN", "RELAY_STUDIO_PASSWORD", "AI_GATEWAY_API_KEY", "VERCEL_OIDC_TOKEN", "RELAY_TRANSLATION_MODEL", "VITE_RELAY_API_URL"] }
+    "dev": { "dependsOn": ["^build"], "cache": false, "persistent": true, "passThroughEnv": ["PORT", "HOST", "RELAY_DATA_DIR", "RELAY_PUBLIC_ORIGIN", "RELAY_STUDIO_PASSWORD", "RELAY_STUDIO_PASSWORD_HASH", "AI_GATEWAY_API_KEY", "VERCEL_OIDC_TOKEN", "RELAY_TRANSLATION_MODEL", "VITE_RELAY_API_URL"] }
   }
 }

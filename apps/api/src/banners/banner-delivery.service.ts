@@ -2,8 +2,8 @@ import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@ne
 import { randomUUID } from 'node:crypto';
 import { DataSource, type EntityManager } from 'typeorm';
 import type { BannerEvent, BannerFormat } from '@relay/contracts';
-import { Banner } from './entities';
-import { StudioWrites } from './studio-writes';
+import { Banner } from './entities/banner.entity';
+import { StudioWrites } from '../database/studio-writes.service';
 
 export function historyCutoff(now: Date) {
   const cutoff = new Date(now);

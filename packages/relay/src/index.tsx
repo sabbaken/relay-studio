@@ -33,6 +33,7 @@ function BannerLink({ banner, className, element, onClick }: BannerViewProps & {
       gap: onlyImage ? 0 : '0.5rem', padding: onlyImage ? 0 : strip ? '0 3%' : '4%',
       boxSizing: 'border-box', overflow: 'hidden', textDecoration: 'none',
       background: banner.backgroundColor, color: banner.textColor,
+      ...(strip && { fontSize: 12, lineHeight: 1.2 }),
     }}>
       {image && <img src={image} alt={onlyImage ? banner.imageAlt : ''} style={{
         width: onlyImage ? '100%' : square ? '55%' : strip ? '8%' : '28%',
@@ -50,6 +51,7 @@ function BannerLink({ banner, className, element, onClick }: BannerViewProps & {
         {!strip && banner.copy.description && <span>{banner.copy.description}</span>}
         <span style={{
           flexShrink: 0, borderRadius: '0.3em', padding: '0.2em 0.6em',
+          ...(strip && { maxWidth: '50%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }),
           background: banner.buttonColor, color: banner.buttonTextColor,
         }}>{banner.copy.buttonText}</span>
       </div>}

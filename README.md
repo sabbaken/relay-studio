@@ -23,7 +23,7 @@ Relay stores a randomly generated installation ID in browser local storage or Re
 
 ## Relay Studio
 
-Set `RELAY_STUDIO_PASSWORD` to a strong password before running `npm run dev`, then sign in at `http://localhost:5173`. Studio sessions expire after eight hours or when the API restarts. Set `VITE_RELAY_API_URL` when Studio and the API run on different addresses.
+Set `RELAY_STUDIO_PASSWORD_HASH` in `apps/api/.env` using the format `scrypt:<32 hex salt characters>:<64 hex key characters>` (N=131072, r=8, p=1). Run `npm run dev`, then enter the original password at `http://localhost:5173`. Studio sessions expire after eight hours or when the API restarts. Set `VITE_RELAY_API_URL` when Studio and the API run on different addresses.
 
 Studio saves uploaded PNG, JPEG, WebP and GIF images up to 10 MB in the `media` subdirectory of `RELAY_DATA_DIR`. Keep that directory and the SQLite database on the same persistent volume. Asset URLs serve uploaded files directly to product clients. Saving a draft leaves the public snapshot available until the next publication.
 
@@ -56,7 +56,7 @@ docker run -d --name relay-api --restart unless-stopped \
   -p 127.0.0.1:3000:3000 ghcr.io/sabbaken/product-relay-backend:0.1.0
 ```
 
-Provide `RELAY_STUDIO_PASSWORD` and `AI_GATEWAY_API_KEY` in the API environment.
+Provide `RELAY_STUDIO_PASSWORD_HASH` and `AI_GATEWAY_API_KEY` in the API environment.
 Serve the API over HTTPS and set `RELAY_PUBLIC_ORIGIN` to its external HTTPS
 origin so public banner responses contain HTTPS image URLs. When replacing the
 container, mount the same volume at `/data`.

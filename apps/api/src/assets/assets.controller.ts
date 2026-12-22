@@ -1,20 +1,24 @@
 import {
-  BadRequestException, Controller, Delete, Get, HttpCode, NotFoundException, Param, Post, Res,
+  BadRequestException, Controller, Delete, Get, HttpCode, Logger, NotFoundException, Param, Post, Put, Res,
   StreamableFile, UploadedFile, UseGuards, UseInterceptors, ConflictException,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { InjectRepository } from '@nestjs/typeorm';
-import { createReadStream } from 'node:fs';
-import { mkdir, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, open, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { Repository } from 'typeorm';
-import { Asset } from './entities';
-import { StudioGuard } from './studio-auth';
-import { dataDir } from './database';
-import { StudioWrites } from './studio-writes';
+import { Asset } from './entities/asset.entity';
+import { StudioGuard } from '../auth/studio.guard';
+import { dataDir } from '../database/database.options';
+import { StudioWrites } from '../database/studio-writes.service';
 
 const mediaDir = join(dataDir, 'media');
+const imageUpload = FileInterceptor('file', { limits: { fileSize: 10 * 1024 * 1024 } });
+
+function storedPath(asset: Asset) {
+  return join(mediaDir, asset.revision ?? asset.id);
+}
 
 function imageType(bytes: Buffer) {
   if (bytes.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex'))) return 'image/png';
@@ -26,6 +30,8 @@ function imageType(bytes: Buffer) {
 
 @Controller()
 export class AssetsController {
+  private readonly logger = new Logger(AssetsController.name);
+
   constructor(
     @InjectRepository(Asset) private readonly assets: Repository<Asset>,
     private readonly writes: StudioWrites,
@@ -39,7 +45,7 @@ export class AssetsController {
 
   @Post('studio/assets')
   @UseGuards(StudioGuard)
-  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 10 * 1024 * 1024 } }))
+  @UseInterceptors(imageUpload)
   async upload(@UploadedFile() file: { buffer: Buffer; originalname: string } | undefined) {
     if (!file) throw new BadRequestException('Choose an image to upload');
     const mimeType = imageType(file.buffer);
@@ -54,7 +60,31 @@ export class AssetsController {
       await unlink(path);
       throw error;
     }
-    return { id, name, mimeType };
+    return { id, name, mimeType, revision: null };
+  }
+
+  @Put('studio/assets/:id')
+  @UseGuards(StudioGuard)
+  @UseInterceptors(imageUpload)
+  async replace(@Param('id') id: string, @UploadedFile() file: { buffer: Buffer } | undefined) {
+    if (!file) throw new BadRequestException('Choose an image to upload');
+    const mimeType = imageType(file.buffer);
+
+    return this.writes.run(async () => {
+      const current = await this.assets.findOneBy({ id });
+      if (!current) throw new NotFoundException('Image not found');
+      const revision = randomUUID();
+      const path = join(mediaDir, revision);
+      await writeFile(path, file.buffer, { flag: 'wx' });
+      try {
+        await this.assets.update(id, { mimeType, revision });
+      } catch (error) {
+        await this.removeFile(path);
+        throw error;
+      }
+      await this.removeFile(storedPath(current));
+      return { id, name: current.name, mimeType, revision };
+    });
   }
 
   @Delete('studio/assets/:id')
@@ -62,6 +92,8 @@ export class AssetsController {
   @HttpCode(204)
   async remove(@Param('id') id: string) {
     await this.writes.run(async () => {
+      const asset = await this.assets.findOneBy({ id });
+      if (!asset) throw new NotFoundException('Image not found');
       const result = await this.assets.createQueryBuilder().delete()
         .where('id = :id', { id })
         .andWhere(`NOT EXISTS (
@@ -70,22 +102,28 @@ export class AssetsController {
              OR json_extract(published, '$.imageId') = :id OR json_extract(published, '$.logoId') = :id
         )`)
         .execute();
-      if (!result.affected) {
-        if (await this.assets.existsBy({ id })) throw new ConflictException('This image is used by a draft or published banner');
-        throw new NotFoundException('Image not found');
-      }
-      await unlink(join(mediaDir, id)).catch((error: NodeJS.ErrnoException) => {
-        if (error.code !== 'ENOENT') throw error;
-      });
+      if (!result.affected) throw new ConflictException('This image is used by a draft or published banner');
+      await this.removeFile(storedPath(asset));
+    });
+  }
+
+  private async removeFile(path: string) {
+    await unlink(path).catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== 'ENOENT') this.logger.warn(`Could not remove unused image file: ${error.code}`);
     });
   }
 
   @Get('media/:id')
   async media(@Param('id') id: string, @Res({ passthrough: true }) response: { setHeader(name: string, value: string): void }) {
-    const asset = await this.assets.findOneBy({ id });
-    if (!asset) throw new NotFoundException('Image not found');
+    const { handle, mimeType } = await this.writes.run(async () => {
+      const asset = await this.assets.findOneBy({ id });
+      if (!asset) throw new NotFoundException('Image not found');
+      // Open the file before a replacement can unlink this revision.
+      const handle = await open(storedPath(asset), 'r');
+      return { handle, mimeType: asset.mimeType };
+    });
     response.setHeader('X-Content-Type-Options', 'nosniff');
-    response.setHeader('Cache-Control', 'public, max-age=3600');
-    return new StreamableFile(createReadStream(join(mediaDir, asset.id)), { type: asset.mimeType });
+    response.setHeader('Cache-Control', 'no-cache');
+    return new StreamableFile(handle.createReadStream(), { type: mimeType });
   }
 }

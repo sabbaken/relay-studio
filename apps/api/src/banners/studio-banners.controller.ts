@@ -6,80 +6,47 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { randomUUID } from 'node:crypto';
 import { supportedLocales } from '@relay/contracts';
-import { BannerTranslator } from './banner-translator';
-import { Banner, Product, Asset } from './entities';
-import { StudioWrites } from './studio-writes';
-import { StudioGuard } from './studio-auth';
-import { bannerInput, record, string, webUrl } from './studio-input';
+import { Asset } from '../assets/entities/asset.entity';
+import { StudioGuard } from '../auth/studio.guard';
+import { record } from '../common/validation';
+import { StudioWrites } from '../database/studio-writes.service';
+import { Product } from '../products/entities/product.entity';
+import { BannerTranslator } from './banner-translator.service';
+import { bannerInput } from './dto/banner-input';
+import { Banner } from './entities/banner.entity';
 
-@Controller('studio')
+@Controller('studio/banners')
 @UseGuards(StudioGuard)
-export class StudioController {
+export class StudioBannersController {
   constructor(
     @InjectRepository(Banner) private readonly banners: Repository<Banner>,
-    @InjectRepository(Product) private readonly products: Repository<Product>,
     private readonly writes: StudioWrites,
     private readonly translator: BannerTranslator,
   ) {}
 
-  @Get('products')
-  listProducts() {
-    return this.products.find({ order: { name: 'ASC', id: 'ASC' } });
-  }
-
-  @Post('products')
-  async createProduct(@Body() body: unknown) {
-    const input = record(body);
-    const id = string(input.id, 'Product ID', 100);
-    if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/.test(id)) throw new BadRequestException('Use letters, numbers, hyphens or underscores for the product ID');
-    const product = { id, name: string(input.name, 'Product name', 120), url: webUrl(input.url, 'Product URL') };
-    try {
-      await this.writes.run(() => this.products.insert(product));
-    } catch (error) {
-      if ((error as { driverError?: { code?: string } }).driverError?.code === 'SQLITE_CONSTRAINT_PRIMARYKEY') {
-        throw new ConflictException('This product ID already exists');
-      }
-      throw error;
-    }
-    return product;
-  }
-
-  @Put('products/:id')
-  async updateProduct(@Param('id') id: string, @Body() body: unknown) {
-    const input = record(body);
-    const product = { id, name: string(input.name, 'Product name', 120), url: webUrl(input.url, 'Product URL') };
-    if (!(await this.writes.run(() => this.products.update(id, product))).affected) throw new NotFoundException('Product not found');
-    return product;
-  }
-
-  @Delete('products/:id')
-  @HttpCode(204)
-  async deleteProduct(@Param('id') id: string) {
-    const result = await this.writes.run(() => this.products.createQueryBuilder().delete()
-      .where('id = :id', { id })
-      .andWhere('NOT EXISTS (SELECT 1 FROM banners WHERE targetProductId = :id OR publishedTargetProductId = :id)')
-      .execute());
-    if (result.affected) return;
-    if (await this.products.existsBy({ id })) throw new ConflictException('A banner still promotes this product');
-    throw new NotFoundException('Product not found');
-  }
-
-  @Get('banners')
+  @Get()
   listBanners() {
     return this.banners.find({ order: { id: 'ASC' } });
   }
 
-  @Post('banners')
+  @Post()
   createBanner(@Body() body: unknown) {
     return this.saveBanner(null, body, false);
   }
 
-  @Put('banners/:id')
+  @Put(':id')
   updateBanner(@Param('id') id: string, @Body() body: unknown) {
     return this.saveBanner(id, body, false);
   }
 
-  @Post('banners/:id/translations')
+  @Delete(':id')
+  @HttpCode(204)
+  async deleteBanner(@Param('id') id: string) {
+    const result = await this.writes.run(() => this.banners.delete(id));
+    if (!result.affected) throw new NotFoundException('Banner not found');
+  }
+
+  @Post(':id/translations')
   @HttpCode(200)
   async generateTranslations(@Param('id') id: string, @Body() body: unknown) {
     const { locale } = record(body);
@@ -106,12 +73,12 @@ export class StudioController {
     });
   }
 
-  @Post('banners/publish')
+  @Post('publish')
   publishNewBanner(@Body() body: unknown) {
     return this.saveBanner(null, body, true);
   }
 
-  @Post('banners/:id/publish')
+  @Post(':id/publish')
   publishBanner(@Param('id') id: string, @Body() body: unknown) {
     return this.saveBanner(id, body, true);
   }

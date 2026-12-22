@@ -1,8 +1,9 @@
 import 'reflect-metadata';
 import { DataSource } from 'typeorm';
 import type { BannerContent } from '@relay/contracts';
-import { databaseOptions } from './database';
-import { Banner, Product } from './entities';
+import { databaseOptions } from './database/database.options';
+import { Banner } from './banners/entities/banner.entity';
+import { Product } from './products/entities/product.entity';
 
 const products = [
   { id: 'product-a', name: 'Product A', url: 'https://example.com/product-a' },

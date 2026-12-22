@@ -17,8 +17,8 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "check": "tsc -p tsconfig.json --noEmit",
-    "dev": "npm run build && node --watch dist/main.js",
-    "start": "node dist/main.js",
+    "dev": "npm run build && node --env-file-if-exists=.env --watch dist/main.js",
+    "start": "node --env-file-if-exists=.env dist/main.js",
     "seed": "npm run build && node dist/seed.js"
   }
 }

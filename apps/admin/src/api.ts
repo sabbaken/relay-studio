@@ -6,8 +6,8 @@ export class ApiError extends Error {
   }
 }
 
-export function mediaUrl(id: string) {
-  return `${apiUrl}/media/${encodeURIComponent(id)}`;
+export function mediaUrl(id: string, revision?: string | null) {
+  return `${apiUrl}/media/${encodeURIComponent(id)}${revision ? `?v=${encodeURIComponent(revision)}` : ''}`;
 }
 
 export async function request<T>(path: string, token: string, method = 'GET', body?: unknown): Promise<T> {

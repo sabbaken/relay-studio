@@ -1,17 +1,6 @@
 import { Column, Entity, JoinColumn, ManyToOne, PrimaryColumn } from 'typeorm';
 import type { BannerContent, BannerFormat } from '@relay/contracts';
-
-@Entity('products')
-export class Product {
-  @PrimaryColumn('text')
-  id!: string;
-
-  @Column('text')
-  name!: string;
-
-  @Column('text')
-  url!: string;
-}
+import { Product } from '../../products/entities/product.entity';
 
 @Entity('banners')
 export class Banner {
@@ -45,16 +34,4 @@ export class Banner {
 
   @Column('text', { nullable: true })
   publishedTargetProductId!: string | null;
-}
-
-@Entity('assets')
-export class Asset {
-  @PrimaryColumn('text')
-  id!: string;
-
-  @Column('text')
-  name!: string;
-
-  @Column('text')
-  mimeType!: string;
 }

@@ -1,18 +1,11 @@
 import { Module } from '@nestjs/common';
-import { TypeOrmModule } from '@nestjs/typeorm';
-import { AssetsController } from './assets.controller';
-import { BannersController } from './banners.controller';
-import { databaseOptions } from './database';
-import { Asset, Banner, Product } from './entities';
-import { StudioAuth, StudioGuard, StudioSessionController } from './studio-auth';
-import { StudioController } from './studio.controller';
-import { BannerTranslator } from './banner-translator';
-import { BannerDelivery } from './banner-delivery';
-import { StudioWrites } from './studio-writes';
+import { AssetsModule } from './assets/assets.module';
+import { AuthModule } from './auth/auth.module';
+import { BannersModule } from './banners/banners.module';
+import { DatabaseModule } from './database/database.module';
+import { ProductsModule } from './products/products.module';
 
 @Module({
-  imports: [TypeOrmModule.forRootAsync({ useFactory: databaseOptions }), TypeOrmModule.forFeature([Asset, Banner, Product])],
-  controllers: [BannersController, StudioController, StudioSessionController, AssetsController],
-  providers: [StudioAuth, StudioGuard, StudioWrites, BannerTranslator, BannerDelivery],
+  imports: [DatabaseModule, AuthModule, ProductsModule, BannersModule, AssetsModule],
 })
 export class AppModule {}

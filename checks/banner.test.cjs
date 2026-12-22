@@ -153,7 +153,7 @@ test('seeded public banner, locale fallback and platform components', async (t) 
     assert.match(nativeStorage.get('relay.clientId'), /^[0-9a-f-]{36}$/);
 
     const data = app.get(DataSource);
-    const { BannerDelivery, historyCutoff } = require('../apps/api/dist/banner-delivery');
+    const { BannerDelivery, historyCutoff } = require('../apps/api/dist/banners/banner-delivery.service');
     const original = await data.getRepository('Banner').findOneByOrFail({});
     await data.getRepository('Banner').insert({ ...original, id: 'second-banner' });
     const clientId = randomUUID();

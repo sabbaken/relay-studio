@@ -1,7 +1,7 @@
 import { BadGatewayException, Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { generateText, jsonSchema, Output } from 'ai';
 import { supportedLocales, type BannerCopy, type SupportedLocale } from '@relay/contracts';
-import { string } from './studio-input';
+import { string } from '../common/validation';
 
 const copySchema = {
   type: 'object',

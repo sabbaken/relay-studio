@@ -1,6 +1,9 @@
 import { BadRequestException, Body, Controller, Get, Header, HttpCode, Post, Query, Req } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { In, Repository } from 'typeorm';
+import { Asset } from '../assets/entities/asset.entity';
 import { bannerFormats, type BannerFormat, type BannerResponse, type SupportedLocale } from '@relay/contracts';
-import { BannerDelivery } from './banner-delivery';
+import { BannerDelivery } from './banner-delivery.service';
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -11,7 +14,10 @@ function clientUuid(value: unknown) {
 
 @Controller('v1/banners')
 export class BannersController {
-  constructor(private readonly delivery: BannerDelivery) {}
+  constructor(
+    private readonly delivery: BannerDelivery,
+    @InjectRepository(Asset) private readonly assets: Repository<Asset>,
+  ) {}
 
   @Post('events')
   @HttpCode(204)
@@ -44,7 +50,17 @@ export class BannersController {
     const selectedLocale = locales.find((candidate) => Object.hasOwn(published.translations, candidate)) ?? published.sourceLocale;
     const { sourceLocale, translations, imageId, logoId, ...design } = published;
     const origin = process.env.RELAY_PUBLIC_ORIGIN?.replace(/\/$/, '') || `${request.protocol}://${request.get('host')}`;
-    const mediaUrl = (id: string | null) => id ? `${origin}/media/${encodeURIComponent(id)}` : null;
+    const ids = [imageId, logoId].filter((id): id is string => id !== null);
+    const assets = ids.length ? await this.assets.find({
+      select: { id: true, revision: true },
+      where: { id: In(ids) },
+    }) : [];
+    const mediaUrl = (id: string | null) => {
+      if (!id) return null;
+      const revision = assets.find((asset) => asset.id === id)?.revision;
+      const version = revision ? `?v=${encodeURIComponent(revision)}` : '';
+      return `${origin}/media/${encodeURIComponent(id)}${version}`;
+    };
     return {
       ...(deliveryId && { deliveryId }),
       banner: {

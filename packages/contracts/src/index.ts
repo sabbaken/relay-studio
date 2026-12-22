@@ -1,10 +1,16 @@
 export const bannerFormats = ['square', 'wide', 'strip'] as const;
 export type BannerFormat = (typeof bannerFormats)[number];
 
+export const bannerSizes = {
+  square: { width: 250, height: 250 },
+  wide: { width: 320, height: 100 },
+  strip: { width: 300, height: 25 },
+} as const satisfies Record<BannerFormat, { width: number; height: number }>;
+
 export const bannerAspectRatios: Record<BannerFormat, number> = {
-  square: 1,
-  wide: 3,
-  strip: 10,
+  square: bannerSizes.square.width / bannerSizes.square.height,
+  wide: bannerSizes.wide.width / bannerSizes.wide.height,
+  strip: bannerSizes.strip.width / bannerSizes.strip.height,
 };
 
 export const bannerTemplates = ['color-logo', 'image-text', 'image-only'] as const;
@@ -71,6 +77,7 @@ export interface StudioAsset {
   id: string;
   name: string;
   mimeType: string;
+  revision?: string | null;
 }
 
 export interface StudioDraft {

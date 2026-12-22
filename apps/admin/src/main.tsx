@@ -1,5 +1,12 @@
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from './components/ui/dialog';
+import { Copy, ImageIcon, LogOut, Megaphone, Package, Pencil, Plus, Upload } from 'lucide-react';
+import { Badge } from './components/ui/badge';
+import { Input } from './components/ui/input';
+import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, useSidebar } from './components/ui/sidebar';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './components/ui/table';
+import { DeleteIconAction, EditableTableRow, EmptyState, StudioHeader } from './components/studio-ui';
 import { Button } from './components/ui/button';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { StudioAsset, StudioBanner, StudioDraft, StudioProduct } from '@relay/contracts';
 import { ApiError, mediaUrl, request } from './api';
@@ -7,7 +14,9 @@ import { BannerEditor, templateNames } from './banner-editor';
 import './style.css';
 
 type Page = 'Banners' | 'Products' | 'Images';
+const pages = { Banners: Megaphone, Products: Package, Images: ImageIcon };
 const blankProduct = { id: '', name: '', url: '' };
+const acceptedImages = 'image/png,image/jpeg,image/webp,image/gif';
 const sessionKey = 'relay-studio-session';
 
 function Login({ signedIn }: { signedIn: (token: string) => void }) {
@@ -33,7 +42,7 @@ function Login({ signedIn }: { signedIn: (token: string) => void }) {
     <form className="panel fields" onSubmit={(event) => void submit(event)}>
       <Brand />
       <h1>Sign in</h1>
-      <label>Studio password<input type="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} /></label>
+      <label>Studio password<Input type="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} /></label>
       {error && <p className="error" role="alert">{error}</p>}
       <Button variant="default" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</Button>
     </form>
@@ -44,16 +53,43 @@ function Brand() {
   return <span className="brand"><svg aria-hidden="true" width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M3 8h16l-4-4m6 12H5l4 4M19 8l-4 4M5 16l4-4" /></svg>Relay Studio</span>;
 }
 
+function StudioSidebar({ page, go, busy, signOut }: {
+  page: Page; go: (page: Page) => void; busy: boolean; signOut: () => void;
+}) {
+  const { setOpenMobile } = useSidebar();
+  return <Sidebar>
+    <SidebarHeader><div className="px-2 py-2"><Brand /></div></SidebarHeader>
+    <SidebarContent className="px-2">
+      <nav aria-label="Studio"><SidebarMenu>
+        {(Object.keys(pages) as Page[]).map((item) => {
+          const Icon = pages[item];
+          return <SidebarMenuItem key={item}>
+            <SidebarMenuButton isActive={page === item} aria-current={page === item ? 'page' : undefined} onClick={() => {
+              go(item);
+              setOpenMobile(false);
+            }}><Icon /><span>{item}</span></SidebarMenuButton>
+          </SidebarMenuItem>;
+        })}
+      </SidebarMenu></nav>
+    </SidebarContent>
+    <SidebarFooter><SidebarMenu><SidebarMenuItem>
+      <SidebarMenuButton disabled={busy} onClick={signOut}><LogOut /><span>Sign out</span></SidebarMenuButton>
+    </SidebarMenuItem></SidebarMenu></SidebarFooter>
+  </Sidebar>;
+}
+
 function Studio({ token, signedOut }: { token: string; signedOut: () => void }) {
   const [page, setPage] = useState<Page>('Banners');
   const [editor, setEditor] = useState<{ key: string; banner: StudioBanner | null } | null>(null);
   const [products, setProducts] = useState<StudioProduct[]>([]);
   const [banners, setBanners] = useState<StudioBanner[]>([]);
   const [assets, setAssets] = useState<StudioAsset[]>([]);
+  const [assetEditor, setAssetEditor] = useState<StudioAsset | null>(null);
   const [productForm, setProductForm] = useState<{ product: StudioProduct; existing: boolean } | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
+  const imageUpload = useRef<HTMLInputElement>(null);
 
   async function api<T>(path: string, method?: string, body?: unknown) {
     try {
@@ -93,6 +129,7 @@ function Studio({ token, signedOut }: { token: string; signedOut: () => void }) 
     setPage(next);
     setEditor(null);
     setProductForm(null);
+    setAssetEditor(null);
     setError('');
   }
 
@@ -104,6 +141,21 @@ function Studio({ token, signedOut }: { token: string; signedOut: () => void }) 
     return asset;
   }
 
+  function openAsset(asset: StudioAsset) {
+    setError('');
+    setAssetEditor(asset);
+  }
+
+  function replaceAsset(id: string, file: File) {
+    void action(async () => {
+      const data = new FormData();
+      data.append('file', file, 'upload');
+      const asset = await api<StudioAsset>(`assets/${encodeURIComponent(id)}`, 'PUT', data);
+      setAssets((current) => current.map((item) => item.id === id ? asset : item));
+      setAssetEditor(null);
+    });
+  }
+
   async function saveBanner(value: StudioDraft, publish: boolean) {
     const id = editor?.banner?.id;
     const path = id ? `banners/${encodeURIComponent(id)}` : 'banners';
@@ -113,6 +165,24 @@ function Studio({ token, signedOut }: { token: string; signedOut: () => void }) 
     return result;
   }
 
+  function openBanner(banner: StudioBanner) {
+    setEditor({ key: banner.id, banner });
+  }
+
+  function duplicateBanner({ targetProductId, format, draft }: StudioBanner) {
+    void action(async () => {
+      const copy = await api<StudioBanner>('banners', 'POST', { targetProductId, format, draft } satisfies StudioDraft);
+      setBanners((current) => [...current, copy]);
+    });
+  }
+
+  function deleteBanner(id: string) {
+    void action(async () => {
+      await api(`banners/${encodeURIComponent(id)}`, 'DELETE');
+      setBanners((current) => current.filter((banner) => banner.id !== id));
+    });
+  }
+
   async function translateBanner(id: string, locale?: StudioDraft['draft']['sourceLocale']) {
     const result = await api<StudioBanner>(`banners/${encodeURIComponent(id)}/translations`, 'POST', { locale });
     setBanners((current) => current.map((item) => item.id === id ? result : item));
@@ -120,96 +190,148 @@ function Studio({ token, signedOut }: { token: string; signedOut: () => void }) 
     return result;
   }
 
-  return <div className="studio">
-    <aside className="sidebar">
-      <Brand />
-      <nav aria-label="Studio">
-        {(['Banners', 'Products', 'Images'] as const).map((item) => <Button key={item} aria-current={page === item ? 'page' : undefined} onClick={() => go(item)}>{item}</Button>)}
-      </nav>
-      <Button className="sign-out" onClick={() => void action(async () => {
-        await api('session', 'DELETE');
-        signedOut();
-      })}>Sign out</Button>
-    </aside>
-    <main className="workspace">
-      {error && <p className="error" role="alert">{error}</p>}
-      {loading ? <p role="status">Loading Studio…</p> : <>
-        {editor && <BannerEditor key={editor.key} banner={editor.banner} products={products} assets={assets} upload={upload} save={saveBanner} translate={translateBanner} back={() => go('Banners')} />}
-        {!editor && page === 'Banners' && <>
-          <header className="page-heading"><div><h1>Banners</h1><p>Manage creative across your products.</p></div>
-            <Button variant="default" disabled={!products.length} onClick={() => setEditor({ key: 'new', banner: null })}>New banner</Button>
-          </header>
-          {banners.length ? <div className="panel table-wrap"><table>
-            <thead><tr><th>Banner</th><th>Format</th><th>Status</th><th>Impressions</th><th>Clicks</th><th><span className="sr-only">Actions</span></th></tr></thead>
-            <tbody>{banners.map((banner) => <tr key={banner.id}>
-              <td><strong>{banner.draft.translations[banner.draft.sourceLocale]?.title || products.find(({ id }) => id === banner.targetProductId)?.name || banner.targetProductId}</strong><small>{templateNames[banner.draft.template]}</small></td>
-              <td className="capitalize">{banner.format}</td>
-              <td><span className={banner.published ? 'status live' : 'status'}>{banner.published ? 'Published' : 'Draft'}</span></td>
-              <td>{banner.impressions.toLocaleString()}</td>
-              <td>{banner.clicks.toLocaleString()}</td>
-              <td><Button onClick={() => setEditor({ key: banner.id, banner })}>Edit</Button></td>
-            </tr>)}</tbody>
-          </table></div> : <div className="panel empty">{products.length ? 'Create your first banner.' : <Button onClick={() => go('Products')}>Register your first product</Button>}</div>}
-        </>}
-        {page === 'Products' && <>
-          <header className="page-heading"><div><h1>Products</h1><p>Manage the products you promote.</p></div>
-            <Button variant="default" onClick={() => setProductForm({ product: blankProduct, existing: false })}>New product</Button>
-          </header>
-          {productForm && <form className="panel fields product-form" onSubmit={(event) => {
-            event.preventDefault();
-            void action(async () => {
-              const { existing, product } = productForm;
-              const saved = await api<StudioProduct>(existing ? `products/${encodeURIComponent(product.id)}` : 'products', existing ? 'PUT' : 'POST', product);
-              setProducts((current) => [...current.filter(({ id }) => id !== saved.id), saved].sort((a, b) => a.name.localeCompare(b.name)));
-              setProductForm(null);
-            });
-          }}>
-            <h2>{productForm.existing ? 'Edit product' : 'Register product'}</h2>
-            {([['id', 'Product ID'], ['name', 'Name'], ['url', 'Product URL']] as const).map(([field, label]) => <label key={field}>{label}
-              <input required type={field === 'url' ? 'url' : 'text'} disabled={field === 'id' && productForm.existing} value={productForm.product[field]} onChange={(event) => setProductForm({
-                ...productForm, product: { ...productForm.product, [field]: event.target.value },
-              })} />
-            </label>)}
-            <div className="actions"><Button type="button" onClick={() => setProductForm(null)}>Cancel</Button><Button variant="default" disabled={busy}>Save product</Button></div>
-          </form>}
-          {products.length ? <div className="panel table-wrap"><table><thead><tr><th>Product</th><th>URL</th><th><span className="sr-only">Actions</span></th></tr></thead>
-            <tbody>{products.map((product) => <tr key={product.id}>
-              <td><strong>{product.name}</strong><small>{product.id}</small></td><td className="url">{product.url}</td>
-              <td><div className="actions">
-                <Button onClick={() => setProductForm({ product, existing: true })}>Edit</Button>
-                <Button disabled={busy} onClick={() => {
-                  if (!window.confirm(`Delete ${product.name}?`)) return;
-                  void action(async () => {
-                    await api(`products/${encodeURIComponent(product.id)}`, 'DELETE');
-                    setProducts((current) => current.filter(({ id }) => id !== product.id));
-                    if (productForm?.product.id === product.id) setProductForm(null);
-                  });
-                }}>Delete</Button>
-              </div></td>
-            </tr>)}</tbody></table></div> : <div className="panel empty">No products registered.</div>}
-        </>}
-        {page === 'Images' && <>
-          <header className="page-heading"><div><h1>Images</h1><p>Reuse logos and creative across banners.</p></div>
-            <label className="button primary">Upload image<input type="file" className="sr-only" disabled={busy} accept="image/png,image/jpeg,image/webp,image/gif" onChange={(event) => {
+  return <SidebarProvider>
+    <StudioSidebar page={page} go={go} busy={busy} signOut={() => void action(async () => {
+      await api('session', 'DELETE');
+      signedOut();
+    })} />
+    <SidebarInset className="min-w-0">
+      {editor ? <BannerEditor key={editor.key} banner={editor.banner} products={products} assets={assets}
+        upload={upload} save={saveBanner} translate={translateBanner} back={() => go('Banners')} /> : <>
+        <StudioHeader title={page}>
+          {!loading && page === 'Banners' && <Button size="sm" disabled={!products.length} onClick={() => setEditor({ key: 'new', banner: null })}>
+            <Plus />New banner
+          </Button>}
+          {!loading && page === 'Products' && <Button size="sm" onClick={() => setProductForm({ product: blankProduct, existing: false })}>
+            <Plus />New product
+          </Button>}
+          {!loading && page === 'Images' && <>
+            <Button size="sm" disabled={busy} onClick={() => imageUpload.current?.click()}><Upload />Upload image</Button>
+            <input ref={imageUpload} type="file" hidden disabled={busy} accept={acceptedImages} onChange={(event) => {
               const file = event.currentTarget.files?.[0];
               event.currentTarget.value = '';
               if (file) void action(async () => { await upload(file); });
-            }} /></label>
-          </header>
-          {assets.length ? <div className="asset-grid">{assets.map((asset) => <article className="panel asset" key={asset.id}>
-            <img src={mediaUrl(asset.id)} alt="" /><span>{asset.name}</span>
-            <Button disabled={busy} onClick={() => {
-              if (!window.confirm(`Delete ${asset.name}?`)) return;
-              void action(async () => {
-                await api(`assets/${asset.id}`, 'DELETE');
-                setAssets((current) => current.filter(({ id }) => id !== asset.id));
-              });
-            }}>Delete</Button>
-          </article>)}</div> : <div className="panel empty">No images uploaded yet.</div>}
-        </>}
+            }} />
+          </>}
+        </StudioHeader>
+        <div className="workspace">
+          {error && !assetEditor && <p className="error" role="alert">{error}</p>}
+          {loading ? <p role="status">Loading Studio…</p> : <>
+            {page === 'Banners' && <>
+              {banners.length ? <div className="overflow-hidden rounded-md border"><Table>
+                <TableHeader><TableRow><TableHead>Banner</TableHead><TableHead>Format</TableHead><TableHead>Status</TableHead><TableHead>Impressions</TableHead><TableHead>Clicks</TableHead><TableHead><span className="sr-only">Actions</span></TableHead></TableRow></TableHeader>
+                <TableBody>{banners.map((banner) => <EditableTableRow key={banner.id} onEdit={() => openBanner(banner)}>
+                  <TableCell><strong>{banner.draft.translations[banner.draft.sourceLocale]?.title || products.find(({ id }) => id === banner.targetProductId)?.name || banner.targetProductId}</strong><small className="block text-muted-foreground">{templateNames[banner.draft.template]}</small></TableCell>
+                  <TableCell className="capitalize">{banner.format}</TableCell>
+                  <TableCell><Badge variant={banner.published ? 'default' : 'secondary'}>{banner.published ? 'Published' : 'Draft'}</Badge></TableCell>
+                  <TableCell>{banner.impressions.toLocaleString()}</TableCell>
+                  <TableCell>{banner.clicks.toLocaleString()}</TableCell>
+                  <TableCell className="w-0" data-row-actions>
+                    <div className="flex justify-end gap-1">
+                      <Button variant="ghost" size="icon-sm" aria-label="Edit banner" title="Edit banner" onClick={() => openBanner(banner)}><Pencil /></Button>
+                      <Button variant="ghost" size="icon-sm" aria-label="Duplicate banner" title="Duplicate banner" disabled={busy} onClick={() => duplicateBanner(banner)}><Copy /></Button>
+                      <DeleteIconAction label="Delete banner" confirmLabel="Delete banner" disabled={busy}
+                        description={banner.published ? 'This permanently deletes the banner and removes it from delivery.' : 'This permanently deletes the draft.'}
+                        onDelete={() => deleteBanner(banner.id)} />
+                    </div>
+                  </TableCell>
+                </EditableTableRow>)}</TableBody>
+              </Table></div> : <EmptyState icon={Megaphone} title="No banners yet" description={products.length ? 'Create your first banner.' : 'Register a product to create a banner.'}>
+                {!products.length && <Button variant="outline" onClick={() => go('Products')}>Go to products</Button>}
+              </EmptyState>}
+            </>}
+            {page === 'Products' && <>
+              {productForm && <form className="panel fields product-form" onSubmit={(event) => {
+                event.preventDefault();
+                void action(async () => {
+                  const { existing, product } = productForm;
+                  const saved = await api<StudioProduct>(existing ? `products/${encodeURIComponent(product.id)}` : 'products', existing ? 'PUT' : 'POST', product);
+                  setProducts((current) => [...current.filter(({ id }) => id !== saved.id), saved].sort((a, b) => a.name.localeCompare(b.name)));
+                  setProductForm(null);
+                });
+              }}>
+                <h2>{productForm.existing ? 'Edit product' : 'Register product'}</h2>
+                {([['id', 'Product ID'], ['name', 'Name'], ['url', 'Product URL']] as const).map(([field, label]) => <label key={field}>{label}
+                  <Input required type={field === 'url' ? 'url' : 'text'} disabled={field === 'id' && productForm.existing} value={productForm.product[field]} onChange={(event) => setProductForm({
+                    ...productForm, product: { ...productForm.product, [field]: event.target.value },
+                  })} />
+                </label>)}
+                <div className="actions"><Button variant="outline" type="button" onClick={() => setProductForm(null)}>Cancel</Button><Button variant="default" disabled={busy}>Save product</Button></div>
+              </form>}
+              {products.length ? <div className="overflow-hidden rounded-md border"><Table><TableHeader><TableRow><TableHead>Product</TableHead><TableHead>URL</TableHead><TableHead><span className="sr-only">Actions</span></TableHead></TableRow></TableHeader>
+                <TableBody>{products.map((product) => <EditableTableRow key={product.id} onEdit={() => setProductForm({ product, existing: true })}>
+                  <TableCell><strong>{product.name}</strong><small className="block text-muted-foreground">{product.id}</small></TableCell><TableCell className="url">{product.url}</TableCell>
+                  <TableCell className="w-0" data-row-actions><div className="flex justify-end gap-1">
+                    <Button variant="ghost" size="icon-sm" aria-label={`Edit ${product.name}`} title="Edit product" onClick={() => setProductForm({ product, existing: true })}><Pencil /></Button>
+                    <DeleteIconAction label={`Delete ${product.name}`} confirmLabel="Delete product and banners" disabled={busy}
+                      description="This permanently deletes the product and every banner that promotes it in either a draft or a published version."
+                      onDelete={() => void action(async () => {
+                        await api(`products/${encodeURIComponent(product.id)}`, 'DELETE');
+                        setProductForm((current) => current?.product.id === product.id ? null : current);
+                        setProducts((current) => current.filter(({ id }) => id !== product.id));
+                        setBanners((current) => current.filter((banner) =>
+                          banner.targetProductId !== product.id && banner.published?.targetProductId !== product.id,
+                        ));
+                        await refresh();
+                      })} />
+                  </div></TableCell>
+                </EditableTableRow>)}</TableBody></Table></div> : <EmptyState icon={Package} title="No products registered" description="Add a product to promote in your banners." />}
+            </>}
+            {page === 'Images' && <>
+              {assets.length ? <div className="overflow-hidden rounded-md border"><Table>
+                <TableHeader><TableRow><TableHead>Image</TableHead><TableHead>Type</TableHead><TableHead><span className="sr-only">Actions</span></TableHead></TableRow></TableHeader>
+                <TableBody>{assets.map((asset) => <EditableTableRow key={asset.id} onEdit={() => openAsset(asset)}>
+                  <TableCell><div className="flex items-center gap-3">
+                    <img className="size-10 shrink-0 rounded bg-muted object-contain" src={mediaUrl(asset.id, asset.revision)} alt="" />
+                    <span className="whitespace-normal wrap-anywhere">{asset.name}</span>
+                  </div></TableCell>
+                  <TableCell>{asset.mimeType}</TableCell>
+                  <TableCell className="w-0" data-row-actions>
+                    <div className="flex justify-end gap-1">
+                      <Button variant="ghost" size="icon-sm" aria-label={`Replace ${asset.name}`} title="Replace image" disabled={busy} onClick={() => openAsset(asset)}><Pencil /></Button>
+                      <DeleteIconAction label={`Delete ${asset.name}`} confirmLabel="Delete image" disabled={busy}
+                        description="This permanently deletes the image from the library." onDelete={() => void action(async () => {
+                          await api(`assets/${encodeURIComponent(asset.id)}`, 'DELETE');
+                          setAssets((current) => current.filter(({ id }) => id !== asset.id));
+                        })} />
+                    </div>
+                  </TableCell>
+                </EditableTableRow>)}</TableBody>
+              </Table></div> : <EmptyState icon={ImageIcon} title="No images uploaded" description="Upload an image to use in your banners." />}
+            </>}
+          </>}
+        </div>
       </>}
-    </main>
-  </div>;
+      <Dialog open={assetEditor !== null} onOpenChange={(open) => {
+        if (!open && !busy) {
+          setAssetEditor(null);
+          setError('');
+        }
+      }}>
+        {assetEditor && <DialogContent showCloseButton={!busy}>
+          <DialogHeader>
+            <DialogTitle>Replace image</DialogTitle>
+            <DialogDescription>Keep {assetEditor.name} and update the image everywhere it is used.</DialogDescription>
+          </DialogHeader>
+          <form className="grid gap-4" onSubmit={(event) => {
+            event.preventDefault();
+            const file = new FormData(event.currentTarget).get('image');
+            if (file instanceof File && file.size) replaceAsset(assetEditor.id, file);
+          }}>
+            <div className="field">
+              <label htmlFor="replacement-image">New image file</label>
+              <Input id="replacement-image" name="image" type="file" accept={acceptedImages} required disabled={busy} />
+            </div>
+            {error && <p className="error" role="alert">{error}</p>}
+            <DialogFooter>
+              <DialogClose asChild><Button type="button" variant="outline" disabled={busy}>Cancel</Button></DialogClose>
+              <Button type="submit" disabled={busy}>{busy ? 'Replacing…' : 'Replace image'}</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>}
+      </Dialog>
+    </SidebarInset>
+  </SidebarProvider>;
 }
 
 function App() {
