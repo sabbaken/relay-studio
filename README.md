@@ -87,7 +87,7 @@ entries and the shared contract code used by the client. A registry lookup
 skips versions that are already published.
 
 Configure the [npm trusted publisher](https://docs.npmjs.com/trusted-publishers/)
-for GitHub repository `sabbaken/product-relay` and workflow filename
+for GitHub repository `sabbaken/relay-studio` and workflow filename
 `publish.yml`, with permission to publish directly. If the package has yet to
 be created, a scope owner can bootstrap it from a trusted local machine with
 `npm ci`, `npm test`, `npm pack --dry-run --workspace packages/relay`, and

@@ -3,7 +3,7 @@
   "version": "0.2.0",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/sabbaken/product-relay.git",
+    "url": "git+https://github.com/sabbaken/relay-studio.git",
     "directory": "packages/relay"
   },
   "main": "dist/relay/src/index.js",
