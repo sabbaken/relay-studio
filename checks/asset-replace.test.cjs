@@ -41,6 +41,21 @@ test('replacing a logo keeps the asset identity and updates an already published
     assert.equal(asset.name, 'original-logo.png');
     assert.deepEqual(readdirSync(join(dataDir, 'media')), [asset.id]);
 
+    const productPath = 'products/product-b';
+    const product = (await (await studio('products')).json()).find(({ id }) => id === 'product-b');
+    const productFields = { name: product.name, url: product.url };
+    assert.equal(product.logoId, null);
+    const setLogo = (logoId) => studio(productPath, 'PUT', JSON.stringify({ ...productFields, logoId }));
+    assert.equal((await setLogo('missing-image')).status, 400);
+    const assigned = await setLogo(asset.id);
+    assert.equal(assigned.status, 200);
+    assert.equal((await assigned.json()).logoId, asset.id);
+    assert.equal((await studio(`assets/${asset.id}`, 'DELETE')).status, 409);
+    const edit = await studio(productPath, 'PUT', JSON.stringify(productFields));
+    assert.equal((await edit.json()).logoId, asset.id);
+    assert.equal((await (await setLogo(null)).json()).logoId, null);
+    assert.equal((await setLogo(asset.id)).status, 200);
+
     const [existing] = await (await studio('banners')).json();
     const published = await studio(`banners/${existing.id}/publish`, 'POST', JSON.stringify({
       targetProductId: existing.targetProductId,
@@ -70,6 +85,7 @@ test('replacing a logo keeps the asset identity and updates an already published
     assert.equal(replace.status, 200);
     const updated = await replace.json();
     assert.equal(updated.id, asset.id);
+    assert.equal((await (await studio('products')).json()).find(({ id }) => id === 'product-b').logoId, asset.id);
     assert.equal(updated.name, renamed.name);
     assert.equal(updated.mimeType, 'image/gif');
     assert.deepEqual(readdirSync(join(dataDir, 'media')), [updated.revision]);

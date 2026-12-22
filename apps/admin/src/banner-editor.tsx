@@ -1,3 +1,4 @@
+import { productLogoLayer, productLogoLayerId, productNameLayerId, reflowTemplate, templateLayers } from './banner-template';
 import { BannerCanvas, legacyLayers, unlinkTemplateCopy } from './banner-canvas';
 import { PencilRuler } from 'lucide-react';
 import { Card, CardTitle } from './components/ui/card';
@@ -6,7 +7,7 @@ import { Textarea } from './components/ui/textarea';
 import { StudioHeader, StudioSelect } from './components/studio-ui';
 import { Button } from './components/ui/button';
 import { useLayoutEffect, useRef, useState } from 'react';
-import { bannerFormats, bannerSizes, layerText, localizeLayers, type BannerLayer, supportedLocales, type BannerContent, type StudioAsset, type StudioBanner, type StudioDraft, type StudioProduct, type SupportedLocale } from '@relay/contracts';
+import { bannerFormats, bannerSizes, layerText, localizeLayers, supportedLocales, type BannerContent, type StudioAsset, type StudioBanner, type StudioDraft, type StudioProduct, type SupportedLocale } from '@relay/contracts';
 import { BannerView } from '@sabbaken/relay';
 import { mediaUrl } from './api';
 
@@ -23,21 +24,16 @@ const languageOptions = supportedLocales.map(({ code, name }) => ({
 }));
 
 export function newDraft(product?: StudioProduct): StudioDraft {
-  const value: StudioDraft = {
+  return {
     targetProductId: product?.id ?? '',
     format: 'wide',
     draft: {
       template: 'color-logo', sourceLocale: 'en', translations: {},
-      backgroundColor: '#f4f4f5', textColor: '#18181b', buttonColor: '#18181b', buttonTextColor: '#ffffff',
+      backgroundColor: '#ffffff', textColor: '#18181b', buttonColor: '#27272a', buttonTextColor: '#ffffff',
       destinationUrl: product?.url ?? '', imageAlt: '', imageId: null, logoId: null,
+      layers: templateLayers('wide', product),
     },
   };
-  const initialText = { title: product?.name ?? 'Your headline', description: 'Add a short description', buttonText: 'Learn more' };
-  const layers = legacyLayers(value).map(({ copyField, ...layer }): BannerLayer => ({
-    ...layer, name: copyField, text: copyField ? initialText[copyField].slice(0, 500) : layer.text,
-    ...(layer.kind === 'button' && { contentAnchor: 'top-left', paddingX: 8 }),
-  }));
-  return { ...value, draft: { ...value.draft, layers } };
 }
 
 function draftSnapshot({ targetProductId, format, draft }: StudioDraft) {
@@ -110,9 +106,26 @@ export function BannerEditor({ banner, products, assets, upload, save, translate
   function selectProduct(id: string) {
     const current = products.find((product) => product.id === targetProductId);
     const next = products.find((product) => product.id === id);
+    let layers = draft.layers;
+    if (!banner && layers) {
+      const currentLogo = productLogoLayer(format, current);
+      const nextLogo = productLogoLayer(format, next);
+      const canSwapLogo = layers.find((layer) => layer.id === productLogoLayerId)?.assetId === currentLogo?.assetId;
+      if (canSwapLogo) {
+        const reflowed = reflowTemplate(layers, templateLayers(format, current), templateLayers(format, next));
+        layers = (reflowed ?? layers).flatMap((layer) => {
+          if (layer.id !== productLogoLayerId) return [layer];
+          return nextLogo ? [{ ...layer, assetId: nextLogo.assetId }] : [];
+        });
+        if (!reflowed && nextLogo && !currentLogo) layers = [...layers, nextLogo];
+      }
+      layers = layers.map((layer) => layer.id === productNameLayerId && layer.text === current?.name
+        ? { ...layer, text: next?.name ?? 'Product name', localizedText: undefined }
+        : layer);
+    }
     setValue({ ...value, targetProductId: id, draft: {
       ...draft, destinationUrl: !draft.destinationUrl || draft.destinationUrl === current?.url ? next?.url ?? '' : draft.destinationUrl,
-      layers: draft.layers?.map((layer) => layer.href && layer.href === current?.url
+      layers: layers?.map((layer) => layer.href && layer.href === current?.url
         ? { ...layer, href: next?.url ?? '' }
         : layer),
     } });
@@ -121,6 +134,12 @@ export function BannerEditor({ banner, products, assets, upload, save, translate
 
   function changeFormat(selected: StudioDraft['format']) {
     setValue((previous) => {
+      if (selected === previous.format) return previous;
+      const product = products.find(({ id }) => id === previous.targetProductId);
+      const layers = !banner && previous.draft.layers && reflowTemplate(
+        previous.draft.layers, templateLayers(previous.format, product), templateLayers(selected, product),
+      );
+      if (layers) return { ...previous, format: selected, draft: { ...previous.draft, layers } };
       const before = bannerSizes[previous.format];
       const after = bannerSizes[selected];
       const sx = after.width / before.width;

@@ -41,15 +41,15 @@ export function EmptyState({ icon: Icon, title, description, children }: {
   </Empty>;
 }
 
-export function StudioSelect<T extends string>({ id, value, options, onChange }: {
-  id: string; value: T; options: { value: T; label: string; icon?: string }[]; onChange: (value: T) => void;
+export function StudioSelect<T extends string>({ id, value, options, onChange, disabled }: {
+  id: string; value: T; options: { value: T; label: string; icon?: string; image?: string }[]; disabled?: boolean; onChange: (value: T) => void;
 }) {
-  return <Select value={value} onValueChange={(selected) => {
+  return <Select disabled={disabled} value={value} onValueChange={(selected) => {
     const option = options.find((item) => item.value === selected);
     if (option) onChange(option.value);
   }}>
     <SelectTrigger id={id} className="w-full"><SelectValue placeholder="Choose an option" /></SelectTrigger>
-    <SelectContent>{options.map((option) => <SelectItem key={option.value} value={option.value}>{option.icon && <span aria-hidden="true">{option.icon}</span>}{option.label}</SelectItem>)}</SelectContent>
+    <SelectContent>{options.map((option) => <SelectItem key={option.value} value={option.value}>{option.image && <img src={option.image} alt="" className="size-5 shrink-0 object-contain" />}{option.icon && <span aria-hidden="true">{option.icon}</span>}{option.label}</SelectItem>)}</SelectContent>
   </Select>;
 }
 

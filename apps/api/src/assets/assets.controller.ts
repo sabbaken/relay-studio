@@ -8,6 +8,7 @@ import { mkdir, open, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { Repository } from 'typeorm';
+import { Product } from '../products/entities/product.entity';
 import { Asset } from './entities/asset.entity';
 import { StudioGuard } from '../auth/studio.guard';
 import { dataDir } from '../database/database.options';
@@ -108,6 +109,9 @@ export class AssetsController {
     await this.writes.run(async () => {
       const asset = await this.assets.findOneBy({ id });
       if (!asset) throw new NotFoundException('Image not found');
+      if (await this.assets.manager.existsBy(Product, { logoId: id })) {
+        throw new ConflictException('This image is used as a product logo');
+      }
       const result = await this.assets.createQueryBuilder().delete()
         .where('id = :id', { id })
         .andWhere(`NOT EXISTS (

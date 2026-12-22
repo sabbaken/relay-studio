@@ -68,7 +68,7 @@ input[type=color] { padding: 3px 5px; }
 .preview-language { display: grid; min-width: 0; gap: 6px; }
 .preview-language h3 { font-size: 14px; font-weight: 500; }
 .preview-area { @apply overflow-x-auto rounded-md bg-muted p-3; }
-.preview-frame { margin-inline: auto; }
+.preview-frame { @apply mx-auto ring-1 ring-foreground/25; }
 .preview-frame > a { height: 100%; }
 
 .placeholder { @apply grid h-full place-items-center px-2 text-center text-xs leading-tight text-muted-foreground; }

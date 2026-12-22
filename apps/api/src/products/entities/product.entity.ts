@@ -10,4 +10,7 @@ export class Product {
 
   @Column('text')
   url!: string;
+
+  @Column('text', { nullable: true })
+  logoId!: string | null;
 }

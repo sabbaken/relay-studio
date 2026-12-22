@@ -135,6 +135,7 @@ export interface StudioProduct {
   id: string;
   name: string;
   url: string;
+  logoId?: string | null;
 }
 
 export interface StudioAsset {

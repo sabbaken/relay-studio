@@ -5,7 +5,7 @@ import { Badge } from './components/ui/badge';
 import { Input } from './components/ui/input';
 import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, useSidebar } from './components/ui/sidebar';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './components/ui/table';
-import { DeleteIconAction, EditableTableRow, EmptyState, StudioHeader } from './components/studio-ui';
+import { DeleteIconAction, EditableTableRow, EmptyState, StudioHeader, StudioSelect } from './components/studio-ui';
 import { Button } from './components/ui/button';
 import { useEffect, useRef, useState, type DragEvent, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -50,7 +50,7 @@ function pendingNumberEdit() {
   return input instanceof HTMLInputElement && input.hasAttribute('data-pending-banner-edit') ? input : undefined;
 }
 
-const blankProduct = { id: '', name: '', url: '' };
+const blankProduct = { id: '', name: '', url: '', logoId: null };
 const acceptedImages = 'image/png,image/jpeg,image/webp,image/gif';
 const sessionKey = 'relay-studio-session';
 const savedDraftKey = (key: string) => `relay-studio-saved-draft:${key}`;
@@ -428,7 +428,11 @@ function Studio({ token, signedOut }: { token: string; signedOut: () => void }) 
             {page === 'Products' && <>
               {products.length ? <div className="overflow-hidden rounded-md border"><Table><TableHeader><TableRow><TableHead>Product</TableHead><TableHead>URL</TableHead><TableHead><span className="sr-only">Actions</span></TableHead></TableRow></TableHeader>
                 <TableBody>{products.map((product) => <EditableTableRow key={product.id} onEdit={() => openProduct(product, true)}>
-                  <TableCell><strong>{product.name}</strong></TableCell><TableCell className="url">{product.url}</TableCell>
+                  <TableCell><div className="flex items-center gap-2">
+                    {product.logoId && <img className="size-7 shrink-0 object-contain" alt=""
+                      src={mediaUrl(product.logoId, assets.find(({ id }) => id === product.logoId)?.revision)} />}
+                    <strong>{product.name}</strong>
+                  </div></TableCell><TableCell className="url">{product.url}</TableCell>
                   <TableCell className="w-0" data-row-actions><div className="flex justify-end gap-1">
                     <Button variant="ghost" size="icon-sm" aria-label={`Edit ${product.name}`} title="Edit product" disabled={busy} onClick={() => openProduct(product, true)}><Pencil /></Button>
                     <DeleteIconAction label={`Delete ${product.name}`} confirmLabel="Delete product and banners" disabled={busy}
@@ -485,7 +489,7 @@ function Studio({ token, signedOut }: { token: string; signedOut: () => void }) 
             if (busy) return;
             void action(async () => {
               const { existing, product } = productForm;
-              const saved = await api<StudioProduct>(existing ? `products/${encodeURIComponent(product.id)}` : 'products', existing ? 'PUT' : 'POST', { name: product.name, url: product.url });
+              const saved = await api<StudioProduct>(existing ? `products/${encodeURIComponent(product.id)}` : 'products', existing ? 'PUT' : 'POST', { name: product.name, url: product.url, logoId: product.logoId ?? null });
               setProducts((current) => [...current.filter(({ id }) => id !== saved.id), saved].sort((a, b) => a.name.localeCompare(b.name)));
               setProductForm(null);
             });
@@ -495,6 +499,17 @@ function Studio({ token, signedOut }: { token: string; signedOut: () => void }) 
                 ...productForm, product: { ...productForm.product, [field]: event.target.value },
               })} />
             </label>)}
+            <div className="field">
+              <label htmlFor="product-logo">Logo</label>
+              <StudioSelect id="product-logo" value={productForm.product.logoId ?? 'none'} disabled={busy}
+                options={[{ value: 'none', label: 'No logo' }, ...assets.map(({ id, name, revision }) => ({
+                  value: id, label: name, image: mediaUrl(id, revision),
+                }))]}
+                onChange={(id) => setProductForm({
+                  ...productForm, product: { ...productForm.product, logoId: id === 'none' ? null : id },
+                })} />
+              {!assets.length && <p className="text-sm text-muted-foreground">Upload an image in Images to use it as a logo.</p>}
+            </div>
             {error && <p className="error" role="alert">{error}</p>}
             <DialogFooter>
               <DialogClose asChild><Button type="button" variant="outline" disabled={busy}>Cancel</Button></DialogClose>
