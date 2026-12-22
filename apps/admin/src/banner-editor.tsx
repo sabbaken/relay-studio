@@ -96,10 +96,10 @@ export function BannerEditor({ banner, products, assets, upload, save, translate
   const [selectedLocale, setSelectedLocale] = useState<BannerContent['sourceLocale'] | null>(null);
   const [translationDialogOpen, setTranslationDialogOpen] = useState(false);
   const [translationLocales, setTranslationLocales] = useState<SupportedLocale[]>([]);
+  const { draft, format, targetProductId } = value;
   const allTranslationLocales = supportedLocales.filter(({ code }) => code !== draft.sourceLocale).map(({ code }) => code);
   const allSelected = translationLocales.length === allTranslationLocales.length;
   const someSelected = translationLocales.length > 0 && !allSelected;
-  const { draft, format, targetProductId } = value;
   const locale = selectedLocale ?? draft.sourceLocale;
   const canTranslate = !!targetProductId && draft.layers?.some((layer) => (layer.kind === 'text' || layer.kind === 'button') && layer.text.trim());
 
