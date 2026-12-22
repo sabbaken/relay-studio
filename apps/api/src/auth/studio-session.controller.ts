@@ -1,4 +1,5 @@
 import { Body, Controller, Delete, HttpCode, Post, Req, UseGuards } from '@nestjs/common';
+import { minutes, Throttle } from '@nestjs/throttler';
 import { StudioAuth } from './studio-auth.service';
 import { StudioGuard } from './studio.guard';
 
@@ -7,6 +8,7 @@ export class StudioSessionController {
   constructor(private readonly auth: StudioAuth) {}
 
   @Post()
+  @Throttle({ default: { limit: 5, ttl: minutes(15) } })
   @HttpCode(200)
   login(@Body('password') password: unknown) {
     return this.auth.login(password);

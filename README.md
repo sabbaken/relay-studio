@@ -61,6 +61,13 @@ Serve the API over HTTPS and set `RELAY_PUBLIC_ORIGIN` to its external HTTPS
 origin so public banner responses contain HTTPS image URLs. When replacing the
 container, mount the same volume at `/data`.
 
+The API limits each IP to 120 requests per minute per route. Studio sign-in
+allows five requests per 15 minutes per IP, including successful sign-ins.
+Behind a reverse proxy, set `RELAY_TRUSTED_PROXIES` to the comma-separated IP
+addresses or CIDR ranges of the trusted proxies as seen by the API, and
+configure them to set or append the client address in `X-Forwarded-For`.
+Without this setting, the API counts requests by the direct connection's IP.
+
 ### Client package
 
 The npm workflow publishes `@sabbaken/relay`, which includes both platform

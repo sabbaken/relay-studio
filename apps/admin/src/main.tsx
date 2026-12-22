@@ -1,5 +1,5 @@
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from './components/ui/dialog';
-import { Copy, ImageIcon, LogOut, Megaphone, Package, Pencil, Plus, Upload } from 'lucide-react';
+import { Copy, ImageIcon, LogOut, Megaphone, Package, Pencil, Plus, Replace, Upload } from 'lucide-react';
 import { Badge } from './components/ui/badge';
 import { Input } from './components/ui/input';
 import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, useSidebar } from './components/ui/sidebar';
@@ -84,7 +84,7 @@ function Studio({ token, signedOut }: { token: string; signedOut: () => void }) 
   const [products, setProducts] = useState<StudioProduct[]>([]);
   const [banners, setBanners] = useState<StudioBanner[]>([]);
   const [assets, setAssets] = useState<StudioAsset[]>([]);
-  const [assetEditor, setAssetEditor] = useState<StudioAsset | null>(null);
+  const [assetEditor, setAssetEditor] = useState<{ asset: StudioAsset; mode: 'edit' | 'replace' } | null>(null);
   const [productForm, setProductForm] = useState<{ product: StudioProduct; existing: boolean } | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -141,9 +141,24 @@ function Studio({ token, signedOut }: { token: string; signedOut: () => void }) 
     return asset;
   }
 
-  function openAsset(asset: StudioAsset) {
+  function openAsset(asset: StudioAsset, mode: 'edit' | 'replace' = 'edit') {
+    if (busy) return;
     setError('');
-    setAssetEditor(asset);
+    setAssetEditor({ asset, mode });
+  }
+
+  function openProduct(product: StudioProduct, existing: boolean) {
+    if (busy) return;
+    setError('');
+    setProductForm({ product, existing });
+  }
+
+  function renameAsset(id: string, name: string) {
+    void action(async () => {
+      const asset = await api<StudioAsset>(`assets/${encodeURIComponent(id)}`, 'PATCH', { name });
+      setAssets((current) => current.map((item) => item.id === id ? asset : item).sort((a, b) => a.name.localeCompare(b.name)));
+      setAssetEditor(null);
+    });
   }
 
   function replaceAsset(id: string, file: File) {
@@ -202,7 +217,7 @@ function Studio({ token, signedOut }: { token: string; signedOut: () => void }) 
           {!loading && page === 'Banners' && <Button size="sm" disabled={!products.length} onClick={() => setEditor({ key: 'new', banner: null })}>
             <Plus />New banner
           </Button>}
-          {!loading && page === 'Products' && <Button size="sm" onClick={() => setProductForm({ product: blankProduct, existing: false })}>
+          {!loading && page === 'Products' && <Button size="sm" disabled={busy} onClick={() => openProduct(blankProduct, false)}>
             <Plus />New product
           </Button>}
           {!loading && page === 'Images' && <>
@@ -215,7 +230,7 @@ function Studio({ token, signedOut }: { token: string; signedOut: () => void }) 
           </>}
         </StudioHeader>
         <div className="workspace">
-          {error && !assetEditor && <p className="error" role="alert">{error}</p>}
+          {error && !assetEditor && !productForm && <p className="error" role="alert">{error}</p>}
           {loading ? <p role="status">Loading Studio…</p> : <>
             {page === 'Banners' && <>
               {banners.length ? <div className="overflow-hidden rounded-md border"><Table>
@@ -241,28 +256,11 @@ function Studio({ token, signedOut }: { token: string; signedOut: () => void }) 
               </EmptyState>}
             </>}
             {page === 'Products' && <>
-              {productForm && <form className="panel fields product-form" onSubmit={(event) => {
-                event.preventDefault();
-                void action(async () => {
-                  const { existing, product } = productForm;
-                  const saved = await api<StudioProduct>(existing ? `products/${encodeURIComponent(product.id)}` : 'products', existing ? 'PUT' : 'POST', product);
-                  setProducts((current) => [...current.filter(({ id }) => id !== saved.id), saved].sort((a, b) => a.name.localeCompare(b.name)));
-                  setProductForm(null);
-                });
-              }}>
-                <h2>{productForm.existing ? 'Edit product' : 'Register product'}</h2>
-                {([['id', 'Product ID'], ['name', 'Name'], ['url', 'Product URL']] as const).map(([field, label]) => <label key={field}>{label}
-                  <Input required type={field === 'url' ? 'url' : 'text'} disabled={field === 'id' && productForm.existing} value={productForm.product[field]} onChange={(event) => setProductForm({
-                    ...productForm, product: { ...productForm.product, [field]: event.target.value },
-                  })} />
-                </label>)}
-                <div className="actions"><Button variant="outline" type="button" onClick={() => setProductForm(null)}>Cancel</Button><Button variant="default" disabled={busy}>Save product</Button></div>
-              </form>}
               {products.length ? <div className="overflow-hidden rounded-md border"><Table><TableHeader><TableRow><TableHead>Product</TableHead><TableHead>URL</TableHead><TableHead><span className="sr-only">Actions</span></TableHead></TableRow></TableHeader>
-                <TableBody>{products.map((product) => <EditableTableRow key={product.id} onEdit={() => setProductForm({ product, existing: true })}>
+                <TableBody>{products.map((product) => <EditableTableRow key={product.id} onEdit={() => openProduct(product, true)}>
                   <TableCell><strong>{product.name}</strong><small className="block text-muted-foreground">{product.id}</small></TableCell><TableCell className="url">{product.url}</TableCell>
                   <TableCell className="w-0" data-row-actions><div className="flex justify-end gap-1">
-                    <Button variant="ghost" size="icon-sm" aria-label={`Edit ${product.name}`} title="Edit product" onClick={() => setProductForm({ product, existing: true })}><Pencil /></Button>
+                    <Button variant="ghost" size="icon-sm" aria-label={`Edit ${product.name}`} title="Edit product" disabled={busy} onClick={() => openProduct(product, true)}><Pencil /></Button>
                     <DeleteIconAction label={`Delete ${product.name}`} confirmLabel="Delete product and banners" disabled={busy}
                       description="This permanently deletes the product and every banner that promotes it in either a draft or a published version."
                       onDelete={() => void action(async () => {
@@ -288,7 +286,8 @@ function Studio({ token, signedOut }: { token: string; signedOut: () => void }) 
                   <TableCell>{asset.mimeType}</TableCell>
                   <TableCell className="w-0" data-row-actions>
                     <div className="flex justify-end gap-1">
-                      <Button variant="ghost" size="icon-sm" aria-label={`Replace ${asset.name}`} title="Replace image" disabled={busy} onClick={() => openAsset(asset)}><Pencil /></Button>
+                      <Button variant="ghost" size="icon-sm" aria-label={`Edit ${asset.name}`} title="Edit image" disabled={busy} onClick={() => openAsset(asset)}><Pencil /></Button>
+                      <Button variant="ghost" size="icon-sm" aria-label={`Replace ${asset.name}`} title="Replace image" disabled={busy} onClick={() => openAsset(asset, 'replace')}><Replace /></Button>
                       <DeleteIconAction label={`Delete ${asset.name}`} confirmLabel="Delete image" disabled={busy}
                         description="This permanently deletes the image from the library." onDelete={() => void action(async () => {
                           await api(`assets/${encodeURIComponent(asset.id)}`, 'DELETE');
@@ -302,6 +301,39 @@ function Studio({ token, signedOut }: { token: string; signedOut: () => void }) 
           </>}
         </div>
       </>}
+      <Dialog open={productForm !== null} onOpenChange={(open) => {
+        if (!open && !busy) {
+          setProductForm(null);
+          setError('');
+        }
+      }}>
+        {productForm && <DialogContent showCloseButton={!busy} aria-describedby={undefined}>
+          <DialogHeader>
+            <DialogTitle>{productForm.existing ? 'Edit product' : 'Register product'}</DialogTitle>
+          </DialogHeader>
+          <form className="grid gap-4" onSubmit={(event) => {
+            event.preventDefault();
+            if (busy) return;
+            void action(async () => {
+              const { existing, product } = productForm;
+              const saved = await api<StudioProduct>(existing ? `products/${encodeURIComponent(product.id)}` : 'products', existing ? 'PUT' : 'POST', product);
+              setProducts((current) => [...current.filter(({ id }) => id !== saved.id), saved].sort((a, b) => a.name.localeCompare(b.name)));
+              setProductForm(null);
+            });
+          }}>
+            {([['id', 'Product ID'], ['name', 'Name'], ['url', 'Product URL']] as const).map(([field, label]) => <label key={field} className="field">{label}
+              <Input required type={field === 'url' ? 'url' : 'text'} disabled={busy || (field === 'id' && productForm.existing)} value={productForm.product[field]} onChange={(event) => setProductForm({
+                ...productForm, product: { ...productForm.product, [field]: event.target.value },
+              })} />
+            </label>)}
+            {error && <p className="error" role="alert">{error}</p>}
+            <DialogFooter>
+              <DialogClose asChild><Button type="button" variant="outline" disabled={busy}>Cancel</Button></DialogClose>
+              <Button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save product'}</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>}
+      </Dialog>
       <Dialog open={assetEditor !== null} onOpenChange={(open) => {
         if (!open && !busy) {
           setAssetEditor(null);
@@ -310,22 +342,33 @@ function Studio({ token, signedOut }: { token: string; signedOut: () => void }) 
       }}>
         {assetEditor && <DialogContent showCloseButton={!busy}>
           <DialogHeader>
-            <DialogTitle>Replace image</DialogTitle>
-            <DialogDescription>Keep {assetEditor.name} and update the image everywhere it is used.</DialogDescription>
+            <DialogTitle>{assetEditor.mode === 'edit' ? 'Edit image' : 'Replace image'}</DialogTitle>
+            <DialogDescription>{assetEditor.mode === 'edit'
+              ? 'Change the name shown in the image library.'
+              : `Keep ${assetEditor.asset.name} and update the image everywhere it is used.`}</DialogDescription>
           </DialogHeader>
           <form className="grid gap-4" onSubmit={(event) => {
             event.preventDefault();
-            const file = new FormData(event.currentTarget).get('image');
-            if (file instanceof File && file.size) replaceAsset(assetEditor.id, file);
+            if (busy) return;
+            const data = new FormData(event.currentTarget);
+            if (assetEditor.mode === 'edit') {
+              renameAsset(assetEditor.asset.id, String(data.get('name') ?? ''));
+            } else {
+              const file = data.get('image');
+              if (file instanceof File && file.size) replaceAsset(assetEditor.asset.id, file);
+            }
           }}>
-            <div className="field">
-              <label htmlFor="replacement-image">New image file</label>
-              <Input id="replacement-image" name="image" type="file" accept={acceptedImages} required disabled={busy} />
-            </div>
+            {assetEditor.mode === 'edit' ? <label className="field">Image name
+              <Input name="name" defaultValue={assetEditor.asset.name} required maxLength={255} disabled={busy} />
+            </label> : <label className="field">New image file
+              <Input name="image" type="file" accept={acceptedImages} required disabled={busy} />
+            </label>}
             {error && <p className="error" role="alert">{error}</p>}
             <DialogFooter>
               <DialogClose asChild><Button type="button" variant="outline" disabled={busy}>Cancel</Button></DialogClose>
-              <Button type="submit" disabled={busy}>{busy ? 'Replacing…' : 'Replace image'}</Button>
+              <Button type="submit" disabled={busy}>{assetEditor.mode === 'edit'
+                ? (busy ? 'Saving…' : 'Save name')
+                : (busy ? 'Replacing…' : 'Replace image')}</Button>
             </DialogFooter>
           </form>
         </DialogContent>}

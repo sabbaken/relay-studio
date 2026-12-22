@@ -56,11 +56,21 @@ test('replacing a logo keeps the asset identity and updates an already published
     assert.equal(invalid.status, 400);
     assert.deepEqual(Buffer.from(await (await fetch(before.logoUrl)).arrayBuffer()), png);
 
+    const rename = await studio(`assets/${asset.id}`, 'PATCH', JSON.stringify({ name: '  Brand logo  ' }));
+    assert.equal(rename.status, 200);
+    const renamed = { ...asset, name: 'Brand logo' };
+    assert.deepEqual(await rename.json(), renamed);
+    assert.deepEqual(await (await studio('assets')).json(), [renamed]);
+    assert.deepEqual(readdirSync(join(dataDir, 'media')), [asset.id]);
+    assert.equal((await delivery()).logoUrl, before.logoUrl);
+    const invalidName = await studio(`assets/${asset.id}`, 'PATCH', JSON.stringify({ name: '   ' }));
+    assert.equal(invalidName.status, 400);
+
     const replace = await studio(`assets/${asset.id}`, 'PUT', image('replacement.gif', gif, 'image/gif'));
     assert.equal(replace.status, 200);
     const updated = await replace.json();
     assert.equal(updated.id, asset.id);
-    assert.equal(updated.name, asset.name);
+    assert.equal(updated.name, renamed.name);
     assert.equal(updated.mimeType, 'image/gif');
     assert.deepEqual(readdirSync(join(dataDir, 'media')), [updated.revision]);
 

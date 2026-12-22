@@ -1,5 +1,5 @@
 import {
-  BadRequestException, Controller, Delete, Get, HttpCode, Logger, NotFoundException, Param, Post, Put, Res,
+  BadRequestException, Body, Controller, Delete, Get, HttpCode, Logger, NotFoundException, Param, Patch, Post, Put, Res,
   StreamableFile, UploadedFile, UseGuards, UseInterceptors, ConflictException,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
@@ -61,6 +61,20 @@ export class AssetsController {
       throw error;
     }
     return { id, name, mimeType, revision: null };
+  }
+
+  @Patch('studio/assets/:id')
+  @UseGuards(StudioGuard)
+  async rename(@Param('id') id: string, @Body('name') value: unknown) {
+    const name = typeof value === 'string' ? value.trim() : '';
+    if (!name || name.length > 255) throw new BadRequestException('Enter an image name of up to 255 characters');
+
+    return this.writes.run(async () => {
+      const current = await this.assets.findOneBy({ id });
+      if (!current) throw new NotFoundException('Image not found');
+      await this.assets.update(id, { name });
+      return { ...current, name };
+    });
   }
 
   @Put('studio/assets/:id')
