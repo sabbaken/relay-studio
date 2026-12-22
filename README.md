@@ -23,7 +23,7 @@ Relay stores a randomly generated installation ID in browser local storage or Re
 
 ## Relay Studio
 
-Set `RELAY_STUDIO_PASSWORD_HASH` in `apps/api/.env` using the format `scrypt:<32 hex salt characters>:<64 hex key characters>` (N=131072, r=8, p=1). Run `npm run dev`, then enter the original password at `http://localhost:5173`. Studio sessions expire after eight hours or when the API restarts. Set `VITE_RELAY_API_URL` when Studio and the API run on different addresses.
+Studio uses `https://relay.doublesbus.com` by default. To develop against a local API, set `RELAY_STUDIO_PASSWORD_HASH` in `apps/api/.env` using the format `scrypt:<32 hex salt characters>:<64 hex key characters>` (N=131072, r=8, p=1). Run `VITE_RELAY_API_URL=http://localhost:3000 npm run dev`, then enter the original password at `http://localhost:5173`. Studio sessions expire after eight hours or when the API restarts.
 
 Studio saves uploaded PNG, JPEG, WebP and GIF images up to 10 MB in the `media` subdirectory of `RELAY_DATA_DIR`. Keep that directory and the SQLite database on the same persistent volume. Asset URLs serve uploaded files directly to product clients. Saving a draft leaves the public snapshot available until the next publication.
 
@@ -39,27 +39,36 @@ update the workspace lockfile to ship a change.
 
 The backend workflow uses the repository's `GITHUB_TOKEN` to publish to
 `ghcr.io/<owner>/<repository>-backend:<version>`. It reserves
-`backend-v<version>` for the commit, builds and smoke-tests the image, and
-records the registry digest in the GitHub Release. If publishing was interrupted,
+`backend-v<version>` for the commit, builds and smoke-tests the image, updates
+the `latest` tag, and records the versioned image's digest in the GitHub Release.
+If publishing was interrupted,
 rerun the workflow for the reserved commit. It reuses any image already pushed
 for that commit and skips versions with a completed release. Use a new version
 for a fix that requires a different commit.
 
 Allow the repository to write its GHCR package. Configure pulls on the host if
-the package is private. Deploy one instance with a named volume for SQLite and
-media uploads. Use the digest from the GitHub Release in production.
+the package is private. Deploy one API instance using `apps/api/compose.yaml`.
+Compose uses the `latest` tag. Run the same commands below to upgrade to the
+most recently published backend image.
+
+From `apps/api`, use `.env.example` as a template for `.env` and fill in
+`RELAY_STUDIO_PASSWORD_HASH` and `RELAY_PUBLIC_ORIGIN`. Set `AI_GATEWAY_API_KEY`
+to enable translations. Leave `AI_GATEWAY_API_KEY` and `RELAY_TRUSTED_PROXIES`
+empty when unused.
 
 ```sh
-docker volume create relay-data
-docker run -d --name relay-api --restart unless-stopped \
-  --env-file .env --mount source=relay-data,target=/data \
-  -p 127.0.0.1:3000:3000 ghcr.io/sabbaken/product-relay-backend:0.1.0
+docker compose pull
+docker compose up -d --wait
 ```
 
-Provide `RELAY_STUDIO_PASSWORD_HASH` and `AI_GATEWAY_API_KEY` in the API environment.
-Serve the API over HTTPS and set `RELAY_PUBLIC_ORIGIN` to its external HTTPS
-origin so public banner responses contain HTTPS image URLs. When replacing the
-container, mount the same volume at `/data`.
+Compose creates `apps/api/relay-data/` on first startup and grants the API user
+access. This directory holds the SQLite database and uploads. If migrating an
+existing deployment, stop the old container and copy the contents of its data
+volume into `apps/api/relay-data/` before starting Compose.
+Set the host port with `RELAY_API_PORT` in `.env`. The example uses
+`127.0.0.1:30087` for a reverse proxy on the host. Serve the API over HTTPS and set
+`RELAY_PUBLIC_ORIGIN` to that external HTTPS origin so public banner responses
+contain HTTPS image URLs.
 
 The API limits each IP to 120 requests per minute per route. Studio sign-in
 allows five requests per 15 minutes per IP, including successful sign-ins.
@@ -89,7 +98,7 @@ repository URL and trusted publisher settings to match it.
 Import the GitHub repository in Vercel and set the project root to
 `apps/admin` and the production branch to `master`. Enable access to files
 outside the root directory so Vercel can install the root lockfile and build
-the required workspaces. Set the project Node.js version to 24.x and
-`VITE_RELAY_API_URL` to the public HTTPS address of the API in each deployment
+the required workspaces. Set the project Node.js version to 24.x. Set
+`VITE_RELAY_API_URL` to override the default API address for a deployment
 environment. The Git integration deploys Relay Studio on pushes using
 `apps/admin/vercel.json`. [Vercel monorepo settings](https://vercel.com/docs/monorepos).

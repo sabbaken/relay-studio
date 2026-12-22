@@ -1,4 +1,4 @@
-export const apiUrl = (import.meta.env.VITE_RELAY_API_URL || 'http://localhost:3000').replace(/\/$/, '');
+export const apiUrl = (import.meta.env.VITE_RELAY_API_URL || 'https://relay.doublesbus.com').replace(/\/$/, '');
 
 export class ApiError extends Error {
   constructor(readonly status: number, message: string) {

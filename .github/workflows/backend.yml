@@ -63,7 +63,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Verify and publish the versioned image
+      - name: Verify and publish the backend image
         if: steps.release.outputs.tag != ''
         id: image
         env:
@@ -89,6 +89,8 @@ jobs:
           fi
           digest="$(docker buildx imagetools inspect "$ref" --format '{{json .Manifest}}' | jq -er .digest)"
           [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          docker tag "$ref" "$IMAGE:latest"
+          docker push "$IMAGE:latest"
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
 
       - name: Create GitHub Release
