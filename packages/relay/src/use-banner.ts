@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { v5 as nameUuid } from 'uuid';
-import type { BannerEvent, BannerFormat, BannerResponse, PublishedBanner } from '../../contracts/src';
+import { maxBannerSourceLength, type BannerEvent, type BannerFormat, type BannerResponse, type PublishedBanner } from '../../contracts/src';
 
 export const clientIdKey = 'relay.clientId';
 
@@ -9,6 +9,8 @@ export interface RelayBannerRequest {
   apiUrl?: string;
   /** Stable account identifier, shared across devices. Omit for anonymous viewers. */
   userId?: string | null;
+  /** Product name for impression analytics, limited to 64 characters. */
+  source?: string;
   productId: string;
   locale: string;
   format: BannerFormat;
@@ -26,14 +28,15 @@ interface Delivery {
   track: TrackBannerEvent;
 }
 
-export function useBanner({ apiUrl, productId, locale, format, userId }: RelayBannerRequest, getInstallationId: () => Promise<string>) {
+export function useBanner({ apiUrl, productId, locale, format, userId, source }: RelayBannerRequest, getInstallationId: () => Promise<string>) {
   const accountId = useMemo(() => userId?.trim()
     ? nameUuid(`relay:viewer:${JSON.stringify(userId)}`, nameUuid.URL)
     : null, [userId]);
+  const impressionSource = useMemo(() => Array.from(source?.trim() ?? '').slice(0, maxBannerSourceLength).join('').trimEnd(), [source]);
   const endpoint = `${relayApiBaseUrl(apiUrl)}/v1/banners`;
   const query = new URLSearchParams({ productId, locale, format }).toString();
   const url = `${endpoint}?${query}`;
-  const [result, setResult] = useState<{ url: string; accountId: string | null; delivery: Delivery | null }>();
+  const [result, setResult] = useState<{ url: string; accountId: string | null; impressionSource: string; delivery: Delivery | null }>();
 
   useEffect(() => {
     setResult(undefined);
@@ -52,17 +55,20 @@ export function useBanner({ apiUrl, productId, locale, format, userId }: RelayBa
           void fetch(`${endpoint}/events`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ clientId, deliveryId, event }),
+            body: JSON.stringify({
+              clientId, deliveryId, event,
+              ...(event === 'impression' && impressionSource && { source: impressionSource }),
+            }),
             keepalive: true,
           }).catch(() => undefined);
         };
-        if (!controller.signal.aborted) setResult({ url, accountId, delivery: banner ? { banner, deliveryId, track } : null });
+        if (!controller.signal.aborted) setResult({ url, accountId, impressionSource, delivery: banner ? { banner, deliveryId, track } : null });
       } catch {
         // Network failures leave the placement empty.
       }
     })();
     return () => controller.abort();
-  }, [url, endpoint, accountId, getInstallationId]);
+  }, [url, endpoint, accountId, getInstallationId, impressionSource]);
 
-  return result?.url === url && result.accountId === accountId ? result.delivery : null;
+  return result?.url === url && result.accountId === accountId && result.impressionSource === impressionSource ? result.delivery : null;
 }

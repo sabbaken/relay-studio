@@ -63,7 +63,7 @@ export class BannerDelivery implements OnModuleInit, OnModuleDestroy {
     }));
   }
 
-  record(clientId: string, deliveryId: string, event: BannerEvent) {
+  record(clientId: string, deliveryId: string, event: BannerEvent, source?: string) {
     const counter = event === 'impression' ? 'impressions' : 'clicks';
     return this.writes.run(() => this.database.transaction(async (manager) => {
       const deliveries: { bannerId: string }[] = await manager.query(
@@ -77,6 +77,11 @@ export class BannerDelivery implements OnModuleInit, OnModuleDestroy {
       await this.touch(manager, clientId, now);
       await manager.increment(Banner, { id: delivery.bannerId }, counter, 1);
       if (event === 'impression') {
+        if (source) {
+          await manager.query(`INSERT INTO banner_source_impressions (bannerId, source, impressions)
+            VALUES (?, ?, 1) ON CONFLICT(bannerId, source)
+            DO UPDATE SET impressions = impressions + 1`, [delivery.bannerId, source]);
+        }
         const viewers: { clientId: string }[] = await manager.query(
           `INSERT INTO banner_viewers (bannerId, clientId) VALUES (?, ?)
           ON CONFLICT(bannerId, clientId) DO NOTHING RETURNING clientId`,

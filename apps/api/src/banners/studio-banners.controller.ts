@@ -5,7 +5,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { randomUUID } from 'node:crypto';
-import { layerText, supportedLocales } from '@relay/contracts';
+import { layerText, supportedLocales, type BannerSourceImpressions } from '@relay/contracts';
 import { Asset } from '../assets/entities/asset.entity';
 import { StudioGuard } from '../auth/studio.guard';
 import { record } from '../common/validation';
@@ -26,7 +26,19 @@ export class StudioBannersController {
 
   @Get()
   listBanners() {
-    return this.banners.find({ order: { id: 'ASC' } });
+    return this.writes.run(() => this.banners.manager.transaction(async (manager) => {
+      const banners = await manager.find(Banner, { order: { id: 'ASC' } });
+      const rows: (BannerSourceImpressions & { bannerId: string })[] = await manager.query(
+        'SELECT bannerId, source, impressions FROM banner_source_impressions ORDER BY impressions DESC, source ASC',
+      );
+      const byBanner = new Map<string, BannerSourceImpressions[]>();
+      for (const { bannerId, source, impressions } of rows) {
+        const sources = byBanner.get(bannerId) ?? [];
+        sources.push({ source, impressions });
+        byBanner.set(bannerId, sources);
+      }
+      return banners.map((banner) => ({ ...banner, sourceImpressions: byBanner.get(banner.id) ?? [] }));
+    }));
   }
 
   @Post()
@@ -68,7 +80,7 @@ export class StudioBannersController {
         [id],
       );
       if (scope === 'banner' && !reset.length) throw new NotFoundException('Banner not found');
-      for (const table of ['banner_deliveries', 'banner_history', 'banner_viewers']) {
+      for (const table of ['banner_deliveries', 'banner_history', 'banner_viewers', 'banner_source_impressions']) {
         await manager.query(`DELETE FROM ${table} WHERE bannerId IN (SELECT id FROM banners WHERE ${filter})`, [id]);
       }
       return reset.map(({ id }) => id);

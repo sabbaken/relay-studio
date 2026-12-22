@@ -279,7 +279,7 @@ function Studio({ token, signedOut }: { token: string; signedOut: () => void }) 
     const id = bannerId;
     const path = id ? `banners/${encodeURIComponent(id)}` : 'banners';
     const result = await api<StudioBanner>(publish ? `${path}/publish` : path, publish || !id ? 'POST' : 'PUT', value);
-    setBanners((current) => id ? current.map((item) => item.id === id ? result : item) : [...current, result]);
+    setBanners((current) => id ? current.map((item) => item.id === id ? { ...item, ...result } : item) : [...current, result]);
     if (!id && editorKey) {
       // The form's earlier history entry still points to /banners/new after a save from Canvas.
       sessionStorage.setItem(savedDraftKey(editorKey), result.id);
@@ -310,7 +310,7 @@ function Studio({ token, signedOut }: { token: string; signedOut: () => void }) 
       const path = scope === 'banner' ? encodeURIComponent(id) : `by-product/${encodeURIComponent(id)}`;
       const reset = new Set(await api<string[]>(`banners/${path}/analytics`, 'DELETE'));
       setBanners((current) => current.map((banner) =>
-        reset.has(banner.id) ? { ...banner, impressions: 0, uniqueImpressions: 0, clicks: 0 } : banner,
+        reset.has(banner.id) ? { ...banner, impressions: 0, uniqueImpressions: 0, clicks: 0, sourceImpressions: [] } : banner,
       ));
       toast.success('Analytics reset');
     });
@@ -318,7 +318,7 @@ function Studio({ token, signedOut }: { token: string; signedOut: () => void }) 
 
   async function translateBanner(id: string, locale?: StudioDraft['draft']['sourceLocale']) {
     const result = await api<StudioBanner>(`banners/${encodeURIComponent(id)}/translations`, 'POST', { locale });
-    setBanners((current) => current.map((item) => item.id === id ? result : item));
+    setBanners((current) => current.map((item) => item.id === id ? { ...item, ...result } : item));
     return result;
   }
 
@@ -426,7 +426,7 @@ function Studio({ token, signedOut }: { token: string; signedOut: () => void }) 
           ) : <>
             {page === 'Banners' && <>
               {banners.length ? <div className="overflow-hidden rounded-md border"><Table>
-                <TableHeader><TableRow><TableHead>Banner</TableHead><TableHead>Format</TableHead><TableHead>Status</TableHead><TableHead>Impressions</TableHead><TableHead>Unique impressions</TableHead><TableHead>Clicks</TableHead><TableHead><span className="sr-only">Actions</span></TableHead></TableRow></TableHeader>
+                <TableHeader><TableRow><TableHead>Banner</TableHead><TableHead>Format</TableHead><TableHead>Status</TableHead><TableHead>Impressions</TableHead><TableHead>Sources</TableHead><TableHead>Unique impressions</TableHead><TableHead>Clicks</TableHead><TableHead><span className="sr-only">Actions</span></TableHead></TableRow></TableHeader>
                 <TableBody>{banners.map((banner) => <EditableTableRow key={banner.id} onEdit={() => openBanner(banner)}>
                   <TableCell><strong>{banner.draft.layers?.find(({ name }) => name === 'title')?.text ||
                     banner.draft.translations[banner.draft.sourceLocale]?.title ||
@@ -434,6 +434,11 @@ function Studio({ token, signedOut }: { token: string; signedOut: () => void }) 
                   <TableCell className="capitalize">{banner.format}</TableCell>
                   <TableCell><Badge variant={banner.published ? 'default' : 'secondary'}>{banner.published ? 'Published' : 'Draft'}</Badge></TableCell>
                   <TableCell>{banner.impressions.toLocaleString()}</TableCell>
+                  <TableCell>{banner.sourceImpressions?.length ? <ul className="space-y-1">
+                    {banner.sourceImpressions.map(({ source, impressions }) => <li key={source} className="whitespace-normal break-all">
+                      {source} ({impressions.toLocaleString()})
+                    </li>)}
+                  </ul> : '—'}</TableCell>
                   <TableCell>{banner.uniqueImpressions?.toLocaleString() ?? '—'}</TableCell>
                   <TableCell>{banner.clicks.toLocaleString()}</TableCell>
                   <TableCell className="w-0" data-row-actions>

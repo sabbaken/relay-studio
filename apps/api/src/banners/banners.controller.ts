@@ -2,7 +2,7 @@ import { BadRequestException, Body, Controller, Get, Header, HttpCode, Post, Que
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { Asset } from '../assets/entities/asset.entity';
-import { bannerFormats, localizeLayers, supportedLocales, type BannerFormat, type BannerResponse } from '@relay/contracts';
+import { bannerFormats, localizeLayers, maxBannerSourceLength, supportedLocales, type BannerFormat, type BannerResponse } from '@relay/contracts';
 import { BannerDelivery } from './banner-delivery.service';
 
 const deliveryUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -22,9 +22,16 @@ export class BannersController {
 
   @Post('events')
   @HttpCode(204)
-  async event(@Body() body: { clientId?: unknown; deliveryId?: unknown; event?: unknown } | null) {
+  async event(@Body() body: { clientId?: unknown; deliveryId?: unknown; event?: unknown; source?: unknown } | null) {
     if (body?.event !== 'impression' && body?.event !== 'click') throw new BadRequestException('A valid banner event is required');
-    await this.delivery.record(parseUuid(body.clientId, viewerUuid), parseUuid(body.deliveryId, deliveryUuid), body.event);
+    if (body.source !== undefined && (
+      typeof body.source !== 'string' || Array.from(body.source).length > maxBannerSourceLength
+    )) {
+      throw new BadRequestException(`Source must be a string of at most ${maxBannerSourceLength} characters`);
+    }
+    await this.delivery.record(
+      parseUuid(body.clientId, viewerUuid), parseUuid(body.deliveryId, deliveryUuid), body.event, body.source?.trim(),
+    );
   }
 
   @Get()

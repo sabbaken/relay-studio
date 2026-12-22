@@ -112,7 +112,7 @@ test('seeded public banner, locale fallback and platform components', async (t) 
       return result;
     };
 
-    const webView = await renderBanner(web.RelayBanner, { ...props, className: 'home-banner' }, () => ({}));
+    const webView = await renderBanner(web.RelayBanner, { ...props, className: 'home-banner', source: ' Product A ' }, () => ({}));
     assert.equal(webView.root.findByType('a').props.className, 'home-banner');
     assert.equal(webView.root.findByType('a').props.href, url);
     assert.match(JSON.stringify(webView.toJSON()), /Poznaj Product B/);
@@ -125,6 +125,8 @@ test('seeded public banner, locale fallback and platform components', async (t) 
     intersect(1);
     webView.root.findByType('a').props.onClick();
     assert.deepEqual(observed.map(({ body }) => body.event), ['impression', 'click']);
+    assert.equal(observed[0].body.source, 'Product A');
+    assert.equal(observed[1].body.source, undefined);
     assert.equal(observed[0].body.clientId, browserStorage.get('relay.clientId'));
     assert.equal(observed[0].body.deliveryId, observed[1].body.deliveryId);
     for (const { result } of observed) assert.equal((await result).status, 204);
@@ -134,7 +136,7 @@ test('seeded public banner, locale fallback and platform components', async (t) 
 
     const style = { borderRadius: 12 };
     let nativeTop = 850;
-    const nativeView = await renderBanner(native.RelayBanner, { ...props, style }, () => ({
+    const nativeView = await renderBanner(native.RelayBanner, { ...props, style, source: '📱'.repeat(65) }, () => ({
       measureInWindow: (callback) => callback(0, nativeTop, 300, 100),
     }));
     assert.deepEqual(observed, []);
@@ -147,6 +149,7 @@ test('seeded public banner, locale fallback and platform components', async (t) 
     pressable.props.onPress();
     assert.deepEqual(openedUrls, [url]);
     assert.deepEqual(observed.map(({ body }) => body.event), ['impression', 'click']);
+    assert.equal(observed[0].body.source, '📱'.repeat(64));
     assert.equal(observed[0].body.clientId, nativeStorage.get('relay.clientId'));
     for (const { result } of observed) assert.equal((await result).status, 204);
     global.fetch = realFetch;
@@ -216,12 +219,12 @@ test('seeded public banner, locale fallback and platform components', async (t) 
       assert.equal(response.headers.get('cache-control'), 'no-store');
       return response.json();
     };
-    const send = async (deliveryId, event, owner = clientId) => {
+    const send = async (deliveryId, event, owner = clientId, source, status = 204) => {
       const response = await fetch(apiUrl + '/v1/banners/events', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ clientId: owner, deliveryId, event }),
+        body: JSON.stringify({ clientId: owner, deliveryId, event, source }),
       });
-      assert.equal(response.status, 204);
+      assert.equal(response.status, status);
     };
     const counts = (id) => data.getRepository('Banner').findOneByOrFail({ id });
     const shownToAccount = await getDelivery(accountId);
@@ -274,7 +277,10 @@ test('seeded public banner, locale fallback and platform components', async (t) 
 
     const returned = await getDelivery();
     const beforeReturn = await counts(returned.banner.id);
-    await send(returned.deliveryId, 'impression');
+    await send(returned.deliveryId, 'impression', clientId, 'x'.repeat(65), 400);
+    await send(returned.deliveryId, 'impression', clientId, 42, 400);
+    await send(returned.deliveryId, 'impression', clientId, 'Returning Product');
+    await send(returned.deliveryId, 'impression', clientId, 'Returning Product');
     const afterReturn = await counts(returned.banner.id);
     assert.equal(afterReturn.impressions, beforeReturn.impressions + 1);
     assert.equal(afterReturn.uniqueImpressions, beforeReturn.uniqueImpressions);
@@ -291,12 +297,21 @@ test('seeded public banner, locale fallback and platform components', async (t) 
       });
       assert.ok(login.ok);
       const headers = { Authorization: `Bearer ${(await login.json()).token}` };
+      const list = async () => {
+        const response = await fetch(apiUrl + '/studio/banners', { headers });
+        assert.ok(response.ok);
+        return response.json();
+      };
+      const banner = (await list()).find((banner) => banner.id === id);
+      assert.deepEqual(banner.sourceImpressions.find(({ source }) => source === 'Returning Product'), {
+        source: 'Returning Product', impressions: 1,
+      });
       const response = await reset(id, headers);
       assert.equal(response.status, 200);
       assert.deepEqual(await response.json(), [id]);
       assert.deepEqual({ ...await counts(id) }, { ...afterReturn, impressions: 0, uniqueImpressions: 0, clicks: 0 });
       assert.deepEqual(await counts(otherId), otherBefore);
-      for (const table of ['banner_history', 'banner_deliveries', 'banner_viewers']) {
+      for (const table of ['banner_history', 'banner_deliveries', 'banner_viewers', 'banner_source_impressions']) {
         assert.deepEqual(await data.query(`SELECT * FROM ${table} WHERE bannerId = ?`, [id]), []);
       }
       await send(returned.deliveryId, 'click');
@@ -308,7 +323,7 @@ test('seeded public banner, locale fallback and platform components', async (t) 
         fresh = await getDelivery();
       }
       assert.equal(fresh.banner.id, id);
-      await send(fresh.deliveryId, 'impression');
+      await send(fresh.deliveryId, 'impression', clientId, 'Returning Product');
       assert.equal((await counts(id)).uniqueImpressions, 1);
 
       await data.getRepository('Banner').update(id, { targetProductId: 'product-a' });
@@ -324,6 +339,7 @@ test('seeded public banner, locale fallback and platform components', async (t) 
         assert.deepEqual([impressions, uniqueImpressions, clicks], [0, 0, 0]);
       }
       assert.equal((await counts('unrelated-banner')).impressions, 7);
+      assert.ok((await list()).every(({ sourceImpressions }) => sourceImpressions.length === 0));
     });
 
     for (const { RelayBanner } of [web, native]) {

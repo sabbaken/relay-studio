@@ -9,10 +9,13 @@ import { RelayBanner } from '@sabbaken/relay';
 
 <RelayBanner
   productId="product-a"
+  source="Product A"
   locale="pl-PL"
   format="wide"
 />
 ```
+
+Pass the optional `source` prop on web or React Native to label impressions with the product where the banner appears. Relay trims whitespace and limits the label to 64 characters. Studio shows impression counts per label in the **Sources** column. Views without a label still count in the overall totals.
 
 Relay defaults to `https://relay.doublesubs.com`. Pass `apiUrl` to use a different API base URL.
 

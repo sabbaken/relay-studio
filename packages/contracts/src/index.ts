@@ -129,6 +129,13 @@ export interface BannerResponse {
   deliveryId?: string;
 }
 
+export const maxBannerSourceLength = 64;
+
+export interface BannerSourceImpressions {
+  source: string;
+  impressions: number;
+}
+
 export type BannerEvent = 'impression' | 'click';
 
 export interface StudioProduct {
@@ -155,6 +162,7 @@ export interface StudioBanner extends StudioDraft {
   id: string;
   impressions: number;
   uniqueImpressions: number;
+  sourceImpressions?: BannerSourceImpressions[];
   clicks: number;
   published: (BannerContent & { targetProductId: string; format: BannerFormat }) | null;
 }
