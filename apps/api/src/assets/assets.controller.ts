@@ -114,6 +114,8 @@ export class AssetsController {
           SELECT 1 FROM banners
           WHERE json_extract(draft, '$.imageId') = :id OR json_extract(draft, '$.logoId') = :id
              OR json_extract(published, '$.imageId') = :id OR json_extract(published, '$.logoId') = :id
+             OR EXISTS (SELECT 1 FROM json_each(draft, '$.layers') WHERE json_extract(value, '$.assetId') = :id)
+             OR EXISTS (SELECT 1 FROM json_each(published, '$.layers') WHERE json_extract(value, '$.assetId') = :id)
         )`)
         .execute();
       if (!result.affected) throw new ConflictException('This image is used by a draft or published banner');

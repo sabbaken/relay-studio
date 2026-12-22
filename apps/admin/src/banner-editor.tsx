@@ -1,4 +1,5 @@
-import { ImageIcon, Upload } from 'lucide-react';
+import { BannerCanvas, templateLayers, unlinkTemplateCopy } from './banner-canvas';
+import { ImageIcon, Settings2, Upload } from 'lucide-react';
 import { Card, CardTitle } from './components/ui/card';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from './components/ui/dialog';
 import { Input } from './components/ui/input';
@@ -6,7 +7,7 @@ import { Textarea } from './components/ui/textarea';
 import { EmptyState, StudioHeader, StudioSelect } from './components/studio-ui';
 import { Button } from './components/ui/button';
 import { useRef, useState } from 'react';
-import { bannerFormats, bannerSizes, bannerTemplates, supportedLocales, type BannerCopy, type BannerContent, type StudioAsset, type StudioBanner, type StudioDraft, type StudioProduct, type SupportedLocale } from '@relay/contracts';
+import { bannerFormats, bannerSizes, bannerTemplates, localizeLayers, supportedLocales, type BannerCopy, type BannerContent, type StudioAsset, type StudioBanner, type StudioDraft, type StudioProduct, type SupportedLocale } from '@relay/contracts';
 import { BannerView } from '@sabbaken/relay';
 import { mediaUrl } from './api';
 
@@ -31,7 +32,7 @@ export function newDraft(product?: StudioProduct): StudioDraft {
     targetProductId: product?.id ?? '',
     format: 'wide',
     draft: {
-      template: 'color-logo', sourceLocale: 'en', translations: {},
+      template: 'color-logo', layers: [], sourceLocale: 'en', translations: {},
       backgroundColor: '#f4f4f5', textColor: '#18181b', buttonColor: '#18181b', buttonTextColor: '#ffffff',
       destinationUrl: product?.url ?? '', imageAlt: '', imageId: null, logoId: null,
     },
@@ -49,10 +50,16 @@ interface Props {
 }
 
 export function BannerEditor({ banner, products, assets, upload, save, translate, back }: Props) {
-  const [value, setValue] = useState<StudioDraft>(() => banner ?? newDraft(products[0]));
+  const [value, setValue] = useState<StudioDraft>(() => {
+    const initial = banner ?? newDraft(products[0]);
+    if (!initial.draft.layers) return initial;
+    return { ...initial, draft: { ...initial.draft, layers: unlinkTemplateCopy(initial.draft, initial.draft.layers) } };
+  });
   const uploadInput = useRef<HTMLInputElement>(null);
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const [preview, setPreview] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -62,8 +69,11 @@ export function BannerEditor({ banner, products, assets, upload, save, translate
   const sourceCopy = draft.translations[draft.sourceLocale];
   const localizedCopy = draft.translations[locale];
   const copy = localizedCopy ?? emptyCopy;
-  const canTranslate = !!(targetProductId && sourceCopy?.title.trim() && sourceCopy.buttonText.trim());
-  const onlyImage = draft.template === 'image-only';
+  const canvas = draft.layers !== undefined;
+  const canTranslate = !!targetProductId && (canvas
+    ? !!draft.layers?.some((layer) => layer.kind !== 'image' && layer.text.trim())
+    : !!(sourceCopy?.title.trim() && sourceCopy.buttonText.trim()));
+  const onlyImage = !canvas && draft.template === 'image-only';
   const slot = draft.template === 'color-logo' ? 'logoId' : 'imageId';
   const image = assets.find(({ id }) => id === draft[slot]);
 
@@ -87,6 +97,31 @@ export function BannerEditor({ banner, products, assets, upload, save, translate
       ...draft, destinationUrl: !draft.destinationUrl || draft.destinationUrl === current?.url ? next?.url ?? '' : draft.destinationUrl,
     } });
     setNotice('');
+  }
+
+  function changeFormat(selected: StudioDraft['format']) {
+    setValue((previous) => {
+      const before = bannerSizes[previous.format];
+      const after = bannerSizes[selected];
+      const sx = after.width / before.width;
+      const sy = after.height / before.height;
+      const textScale = Math.min(sx, sy);
+      return { ...previous, format: selected, draft: {
+        ...previous.draft,
+        ...(previous.draft.layers && { layers: previous.draft.layers.map((layer) => ({
+          ...layer,
+          x: Math.max(-10000, Math.min(10000, layer.x * sx)),
+          y: Math.max(-10000, Math.min(10000, layer.y * sy)),
+          width: Math.max(1, Math.min(2000, layer.width * sx)),
+          height: Math.max(1, Math.min(2000, layer.height * sy)),
+          fontSize: Math.max(1, Math.min(200, layer.fontSize * textScale)),
+          radius: Math.min(100, layer.radius * textScale),
+          padding: Math.min(100, layer.padding * textScale),
+        })) }),
+      } };
+    });
+    setNotice('');
+
   }
 
   async function perform(action: () => Promise<void>) {
@@ -128,33 +163,107 @@ export function BannerEditor({ banner, products, assets, upload, save, translate
     });
   }
 
-  return <>
-    <StudioHeader title={banner ? 'Edit banner' : 'New banner'} parent={{ title: 'Banners', onClick: back }}>
-      <Button size="sm" variant="outline" disabled={busy || !targetProductId} onClick={() => void commit(false)}>Save draft</Button>
-      <Button size="sm" disabled={busy || !targetProductId} onClick={() => void commit(true)}>Publish</Button>
+  const previewBanner = {
+    ...draft, layers: localizeLayers(draft, locale), id: banner?.id ?? 'preview', format, targetProductId, locale: onlyImage ? draft.sourceLocale : locale,
+    copy: onlyImage ? null : canvas ? localizedCopy ?? sourceCopy ?? null : copy,
+    imageUrl: previewImage(draft.imageId), logoUrl: previewImage(draft.logoId),
+    layerAssets: Object.fromEntries(assets.map((asset) => [asset.id, mediaUrl(asset.id, asset.revision)])),
+  };
+
+  const placement = <>
+    <div className="field"><label htmlFor="promoted-product">Promoted product</label>
+      <StudioSelect id="promoted-product" value={targetProductId} options={products.map(({ id, name }) => ({ value: id, label: name }))} onChange={selectProduct} />
+    </div>
+    <div className="field"><label htmlFor="banner-format">Format</label>
+      <StudioSelect id="banner-format" value={format} options={bannerFormats.map((item) => ({
+        value: item, label: `${formatNames[item]} · ${sizeLabel(item)}`,
+      }))} onChange={changeFormat} />
+    </div>
+  </>;
+  const languagePicker = <StudioSelect id="preview-language" value={locale} options={languageOptions.map((option) => ({
+    ...option, label: option.value === draft.sourceLocale ? `${option.label} (source)` : option.label,
+  }))} onChange={(selected) => {
+    setSelectedLocale(selected);
+    setNotice('');
+  }} />;
+  const saveActions = <>
+    <Button size="sm" variant="outline" disabled={busy || !targetProductId} onClick={() => void commit(false)}>Save draft</Button>
+    <Button size="sm" disabled={busy || !targetProductId} onClick={() => void commit(true)}>Publish</Button>
+  </>;
+  const status = <>
+    {error && <p className="error" role="alert">{error}</p>}
+    {notice && <p className="notice" role="status">{notice}</p>}
+  </>;
+  const title = banner ? 'Edit banner' : 'New banner';
+  const parent = { title: 'Banners', onClick: back };
+
+  if (canvas) return <div className="design-editor">
+    <StudioHeader title={title} parent={parent} sidebar={false}>
+      <div className="design-language" inert={busy}>
+        <label htmlFor="preview-language">Language</label>
+        {languagePicker}
+      </div>
+      <Button size="sm" variant="ghost" disabled={busy || !canTranslate} onClick={() => void generate(locale === draft.sourceLocale ? undefined : locale)}>
+        {locale === draft.sourceLocale ? 'Generate translations' : 'Translate this language'}
+      </Button>
+      <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
+        <DialogTrigger asChild><Button size="icon-sm" variant="ghost" aria-label="Banner settings" disabled={busy}><Settings2 /></Button></DialogTrigger>
+        <DialogContent aria-describedby={undefined}>
+          <DialogHeader><DialogTitle>Banner settings</DialogTitle></DialogHeader>
+          <div className="fields design-settings">
+            {placement}
+            <label>Background<Input type="color" value={draft.backgroundColor} onChange={(event) => update({ backgroundColor: event.target.value })} /></label>
+            <div className="field"><label htmlFor="source-language">Source language</label>
+              <StudioSelect id="source-language" value={draft.sourceLocale} options={languageOptions} onChange={(sourceLocale) => {
+                if (sourceLocale === draft.sourceLocale) return;
+                update({ sourceLocale, layers: draft.layers?.map((layer) => {
+                  if (layer.kind === 'image') return layer;
+                  const localizedText = { ...layer.localizedText, [draft.sourceLocale]: layer.text };
+                  delete localizedText[sourceLocale];
+                  return { ...layer, localizedText, text: layer.localizedText?.[sourceLocale] || layer.text };
+                }) });
+                setSelectedLocale(null);
+              }} />
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+      <Button size="sm" variant="outline" onClick={() => setPreview(!preview)}>{preview ? 'Edit canvas' : 'Preview'}</Button>
+      {saveActions}
     </StudioHeader>
+    {(error || notice) && <div className="design-feedback">{status}</div>}
+    <div className="design-body" inert={busy}>
+      <BannerCanvas key={`${format}-${draft.sourceLocale}`} size={bannerSizes[format]} background={draft.backgroundColor}
+        layers={draft.layers ?? []} locale={locale} sourceLocale={draft.sourceLocale} assetUrl={previewImage} assets={assets}
+        onChange={(layers) => update({ layers })} upload={(file, complete) => {
+          void perform(async () => complete(await upload(file)));
+        }} preview={preview ? <div className="design-preview-frame" style={{ width: bannerSizes[format].width }}
+          onClick={(event) => {
+            const link = (event.target as Element).closest('a');
+            if (link) {
+              event.preventDefault();
+              setNotice(`Link destination: ${link.getAttribute('href')}`);
+            }
+          }}>
+          <BannerView banner={previewBanner} />
+        </div> : undefined} />
+    </div>
+  </div>;
+
+  return <>
+    <StudioHeader title={title} parent={parent} sidebar={false}>{saveActions}</StudioHeader>
     <div className="workspace">
-      {error && <p className="error" role="alert">{error}</p>}
-      {notice && <p className="notice" role="status">{notice}</p>}
+      {status}
       <div className="editor-grid" inert={busy}>
         <div className="editor-fields">
           <Card className="fields">
             <CardTitle>Placement</CardTitle>
-            <div className="field"><label htmlFor="promoted-product">Promoted product</label>
-              <StudioSelect id="promoted-product" value={targetProductId} options={products.map(({ id, name }) => ({ value: id, label: name }))} onChange={selectProduct} />
-            </div>
+            {placement}
             <label>Destination URL<Input type="url" value={draft.destinationUrl} onChange={(event) => update({ destinationUrl: event.target.value })} /></label>
-            <div className="field"><label htmlFor="banner-format">Format</label>
-              <StudioSelect id="banner-format" value={format} options={bannerFormats.map((item) => ({
-                value: item, label: `${formatNames[item]} · ${sizeLabel(item)}`,
-              }))} onChange={(selected) => {
-                setValue((previous) => ({ ...previous, format: selected }));
-                setNotice('');
-              }} />
-            </div>
             <div className="field"><label htmlFor="template">Template</label>
               <StudioSelect id="template" value={draft.template} options={bannerTemplates.map((template) => ({ value: template, label: templateNames[template] }))} onChange={(template) => update({ template })} />
             </div>
+            <Button size="sm" variant="outline" onClick={() => update({ layers: unlinkTemplateCopy(draft, templateLayers(value)) })}>Edit on canvas</Button>
           </Card>
           <Card className="fields">
             <CardTitle>{slot === 'logoId' ? 'Logo' : 'Image'}</CardTitle>
@@ -198,12 +307,7 @@ export function BannerEditor({ banner, products, assets, upload, save, translate
               }} />
             </div>
             <div className="field"><label htmlFor="preview-language">Editing and preview language</label>
-              <StudioSelect id="preview-language" value={locale} options={languageOptions.map((option) => ({
-                ...option, label: option.value === draft.sourceLocale ? `${option.label} (source)` : option.label,
-              }))} onChange={(selected) => {
-                setSelectedLocale(selected);
-                setNotice('');
-              }} />
+              {languagePicker}
             </div>
             <div className="actions">
               <Button variant="outline" disabled={!canTranslate} onClick={() => void generate()}>Generate translations</Button>
@@ -231,11 +335,7 @@ export function BannerEditor({ banner, products, assets, upload, save, translate
               {!onlyImage && !localizedCopy && locale !== draft.sourceLocale ?
                 <div className="placeholder">Add a translation to preview this language</div> :
                 onlyImage && !draft.imageId ? <div className="placeholder">Choose an image to preview the banner</div> :
-                <BannerView banner={{
-                  ...draft, id: banner?.id ?? 'preview', format, targetProductId, locale: onlyImage ? draft.sourceLocale : locale,
-                  copy: onlyImage ? null : copy, imageUrl: previewImage(draft.imageId),
-                  logoUrl: previewImage(draft.logoId),
-                }} />}
+                <BannerView banner={previewBanner} />}
             </div>
           </div>
         </Card>

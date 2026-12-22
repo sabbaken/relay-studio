@@ -33,8 +33,46 @@ export interface BannerCopy {
   buttonText: string;
 }
 
+export interface BannerLayer {
+  id: string;
+  kind: 'text' | 'button' | 'image';
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  rotation: number;
+  href: string;
+  text: string;
+  copyField?: keyof BannerCopy;
+  localizedText?: Partial<Record<SupportedLocale, string>>;
+  assetId: string | null;
+  alt: string;
+  color: string;
+  fill: string;
+  fontFamily: 'sans-serif' | 'serif' | 'monospace';
+  fontSize: number;
+  bold: boolean;
+  padding: number;
+  radius: number;
+  align: 'left' | 'center' | 'right';
+  fit: 'contain' | 'cover' | 'fill';
+}
+
+export function layerText(layer: BannerLayer, copy: BannerCopy | null | undefined, locale?: SupportedLocale) {
+  return (locale && layer.localizedText?.[locale]) || (layer.copyField && copy?.[layer.copyField]) || layer.text;
+}
+
+export function localizeLayers(content: BannerContent, locale: SupportedLocale) {
+  const copy = content.translations[locale] ?? content.translations[content.sourceLocale];
+  return content.layers?.map(({ localizedText, copyField, ...layer }) => ({
+    ...layer,
+    text: layerText({ ...layer, localizedText, copyField }, copy, locale === content.sourceLocale ? undefined : locale),
+  }));
+}
+
 export interface BannerDesign {
   template: BannerTemplate;
+  layers?: BannerLayer[];
   backgroundColor: string;
   textColor: string;
   buttonColor: string;
@@ -58,6 +96,7 @@ export interface PublishedBanner extends BannerDesign {
   copy: BannerCopy | null;
   logoUrl: string | null;
   imageUrl: string | null;
+  layerAssets?: Record<string, string>;
 }
 
 export interface BannerResponse {

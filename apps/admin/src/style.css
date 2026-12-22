@@ -80,3 +80,94 @@ input[type=color] { padding: 3px 5px; }
   .editor-grid { grid-template-columns: minmax(0, 1fr); }
   .preview { position: static; grid-row: 1; }
 }
+
+.design-editor { display: flex; flex-direction: column; min-height: 100dvh; }
+.design-editor > header { flex: none; background: var(--background); }
+.design-language { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.design-language label { color: var(--muted-foreground); }
+.design-language button { height: 32px; }
+.design-feedback { padding: 8px 16px; border-bottom: 1px solid var(--border); }
+.design-feedback :is(.notice, .error) { margin: 0; padding-block: 6px; overflow-wrap: anywhere; }
+.design-settings.fields { padding: 0; }
+.design-body { min-width: 0; flex: 1; display: flex; }
+.canvas-editor {
+  display: grid;
+  grid-template-columns: minmax(170px, 220px) minmax(0, 1fr) minmax(235px, 280px);
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-areas: "tools tools tools" "layers artboard inspector";
+  width: 100%;
+}
+.canvas-toolbar {
+  grid-area: tools;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-height: 46px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border);
+}
+.canvas-snap, .fields .canvas-snap { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.canvas-toolbar .canvas-snap { margin-left: 8px; }
+.canvas-snap input { accent-color: var(--foreground); }
+.canvas-main {
+  grid-area: artboard;
+  min-width: 0;
+  display: grid;
+  grid-template-rows: minmax(240px, 1fr) auto;
+  background: #e9ebee;
+}
+.canvas-surround, .canvas-preview {
+  display: grid;
+  align-items: center;
+  padding: clamp(8px, 3vw, 36px);
+  min-width: 0;
+  background: radial-gradient(circle, #c8cbd0 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+.canvas-surround[hidden] { display: none; }
+.design-preview-frame { margin: auto; max-width: 100%; }
+.canvas-viewport { min-width: 0; outline: none; }
+.canvas-viewport:focus-visible { outline: 2px solid #2563eb; outline-offset: 3px; }
+.canvas-viewport .konvajs-content { margin: auto; }
+.canvas-meta { font-size: 12px; color: var(--muted-foreground); }
+.canvas-size { padding: 8px 14px; border-top: 1px solid #d5d8de; font-variant-numeric: tabular-nums; }
+.canvas-layers { grid-area: layers; border-right: 1px solid var(--border); }
+.canvas-inspector { grid-area: inspector; border-left: 1px solid var(--border); }
+.canvas-layers.fields, .canvas-inspector.fields { align-content: start; gap: 12px; padding: 14px 12px; min-width: 0; }
+.canvas-layers h2, .canvas-inspector h2 { font-size: 13px; font-weight: 650; }
+.canvas-property-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.canvas-inspector select { width: 100%; min-height: 34px; border: 1px solid var(--border); border-radius: 6px; padding: 3px; font-size: 13px; }
+.canvas-layer-list { display: grid; align-content: start; gap: 2px; min-height: 0; overflow: auto; }
+.canvas-layer-list button { min-width: 0; justify-content: flex-start; }
+.canvas-layer-list span { overflow: hidden; text-overflow: ellipsis; }
+.canvas-layer-list button[aria-pressed=true] { background: #e5eeff; color: #174593; }
+
+@media (min-width: 1000px) {
+  .design-editor { height: 100dvh; }
+  .design-body { min-height: 0; }
+  .canvas-main { overflow: auto; }
+  .canvas-layers, .canvas-inspector { overflow: auto; }
+}
+@media (max-width: 999px) {
+  .canvas-editor {
+    grid-template-columns: minmax(150px, 1fr) minmax(235px, 1.4fr);
+    grid-template-rows: auto auto minmax(180px, 1fr);
+    grid-template-areas: "tools tools" "artboard artboard" "layers inspector";
+  }
+  .canvas-layers.fields, .canvas-inspector.fields { border-top: 1px solid var(--border); }
+  .canvas-inspector { border-left: 0; }
+  .canvas-layer-list { max-height: 240px; }
+}
+@media (max-width: 490px) {
+  .canvas-editor {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(110px, 1fr);
+    grid-template-areas: "tools" "artboard" "layers" "inspector";
+  }
+  .canvas-main { grid-template-rows: minmax(150px, 1fr) auto; }
+  .canvas-layers { border-right: 0; }
+  .canvas-layer-list { max-height: 144px; }
+  .design-language label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}

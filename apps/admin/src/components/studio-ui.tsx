@@ -9,13 +9,12 @@ import { SidebarTrigger } from './ui/sidebar';
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from './ui/empty';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
 
-export function StudioHeader({ title, parent, children }: {
-  title: string; parent?: { title: string; onClick: () => void }; children?: ReactNode;
+export function StudioHeader({ title, parent, children, sidebar = true }: {
+  title: string; parent?: { title: string; onClick: () => void }; children?: ReactNode; sidebar?: boolean;
 }) {
   return <header className="flex min-h-14 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b px-4 py-2">
     <div className="flex items-center gap-3">
-      <SidebarTrigger />
-      <Separator orientation="vertical" className="data-[orientation=vertical]:h-4" />
+      {sidebar && <><SidebarTrigger /><Separator orientation="vertical" className="data-[orientation=vertical]:h-4" /></>}
       <Breadcrumb><BreadcrumbList>
         {parent && <>
           <BreadcrumbItem><BreadcrumbLink asChild>

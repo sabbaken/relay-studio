@@ -1,3 +1,4 @@
+import { BannerLayers } from './layers';
 import { useEffect, useRef, type Ref } from 'react';
 import { v4 as randomUUID } from 'uuid';
 import { bannerAspectRatios, type PublishedBanner } from '../../contracts/src';
@@ -13,7 +14,7 @@ export interface BannerViewProps {
 }
 
 export function BannerView({ banner, className }: BannerViewProps) {
-  return <BannerLink banner={banner} className={className} />;
+  return banner.layers ? <BannerLayers banner={banner} className={className} /> : <BannerLink banner={banner} className={className} />;
 }
 
 function BannerLink({ banner, className, element, onClick }: BannerViewProps & {
@@ -73,7 +74,7 @@ async function getClientId() {
 }
 
 function TrackedBanner({ track, ...props }: BannerViewProps & { track: TrackBannerEvent }) {
-  const element = useRef<HTMLAnchorElement>(null);
+  const element = useRef<HTMLElement>(null);
   useEffect(() => {
     if (!element.current || typeof IntersectionObserver === 'undefined') return;
     let inViewport = false;
@@ -96,7 +97,9 @@ function TrackedBanner({ track, ...props }: BannerViewProps & { track: TrackBann
       document.removeEventListener('visibilitychange', record);
     };
   }, [track]);
-  return <BannerLink {...props} element={element} onClick={() => track('click')} />;
+  const onClick = () => track('click');
+  if (props.banner.layers) return <BannerLayers {...props} element={element} onClick={onClick} />;
+  return <BannerLink {...props} element={(node) => { element.current = node; }} onClick={onClick} />;
 }
 
 export function RelayBanner({ className, ...request }: RelayBannerProps) {

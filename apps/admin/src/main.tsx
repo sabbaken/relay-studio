@@ -205,14 +205,17 @@ function Studio({ token, signedOut }: { token: string; signedOut: () => void }) 
     return result;
   }
 
+  if (editor) return <main className="min-w-0">
+    <BannerEditor key={editor.key} banner={editor.banner} products={products} assets={assets}
+      upload={upload} save={saveBanner} translate={translateBanner} back={() => go('Banners')} />
+  </main>;
+
   return <SidebarProvider>
     <StudioSidebar page={page} go={go} busy={busy} signOut={() => void action(async () => {
       await api('session', 'DELETE');
       signedOut();
     })} />
     <SidebarInset className="min-w-0">
-      {editor ? <BannerEditor key={editor.key} banner={editor.banner} products={products} assets={assets}
-        upload={upload} save={saveBanner} translate={translateBanner} back={() => go('Banners')} /> : <>
         <StudioHeader title={page}>
           {!loading && page === 'Banners' && <Button size="sm" disabled={!products.length} onClick={() => setEditor({ key: 'new', banner: null })}>
             <Plus />New banner
@@ -236,7 +239,7 @@ function Studio({ token, signedOut }: { token: string; signedOut: () => void }) 
               {banners.length ? <div className="overflow-hidden rounded-md border"><Table>
                 <TableHeader><TableRow><TableHead>Banner</TableHead><TableHead>Format</TableHead><TableHead>Status</TableHead><TableHead>Impressions</TableHead><TableHead>Clicks</TableHead><TableHead><span className="sr-only">Actions</span></TableHead></TableRow></TableHeader>
                 <TableBody>{banners.map((banner) => <EditableTableRow key={banner.id} onEdit={() => openBanner(banner)}>
-                  <TableCell><strong>{banner.draft.translations[banner.draft.sourceLocale]?.title || products.find(({ id }) => id === banner.targetProductId)?.name || banner.targetProductId}</strong><small className="block text-muted-foreground">{templateNames[banner.draft.template]}</small></TableCell>
+                  <TableCell><strong>{banner.draft.translations[banner.draft.sourceLocale]?.title || products.find(({ id }) => id === banner.targetProductId)?.name || banner.targetProductId}</strong><small className="block text-muted-foreground">{banner.draft.layers ? 'Canvas' : templateNames[banner.draft.template]}</small></TableCell>
                   <TableCell className="capitalize">{banner.format}</TableCell>
                   <TableCell><Badge variant={banner.published ? 'default' : 'secondary'}>{banner.published ? 'Published' : 'Draft'}</Badge></TableCell>
                   <TableCell>{banner.impressions.toLocaleString()}</TableCell>
@@ -300,7 +303,6 @@ function Studio({ token, signedOut }: { token: string; signedOut: () => void }) 
             </>}
           </>}
         </div>
-      </>}
       <Dialog open={productForm !== null} onOpenChange={(open) => {
         if (!open && !busy) {
           setProductForm(null);

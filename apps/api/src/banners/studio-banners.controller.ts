@@ -5,7 +5,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { randomUUID } from 'node:crypto';
-import { supportedLocales } from '@relay/contracts';
+import { layerText, supportedLocales } from '@relay/contracts';
 import { Asset } from '../assets/entities/asset.entity';
 import { StudioGuard } from '../auth/studio.guard';
 import { record } from '../common/validation';
@@ -53,14 +53,23 @@ export class StudioBannersController {
     const banner = await this.banners.findOneBy({ id });
     if (!banner) throw new NotFoundException('Banner not found');
     const { draft } = banner;
-    if (draft.template === 'image-only') throw new BadRequestException('Image-only banners do not use translations');
+    if (!draft.layers && draft.template === 'image-only') throw new BadRequestException('Image-only banners do not use translations');
     const targets = supportedLocales.filter(({ code }) => code !== draft.sourceLocale && (locale === undefined || code === locale))
       .map(({ code }) => code);
     if (!targets.length) throw new BadRequestException('Choose a supported translation language other than the source language');
     const copy = draft.translations[draft.sourceLocale];
-    if (!copy?.title || !copy.buttonText) throw new BadRequestException('Enter a headline and button text in the source language');
-
-    const translations = await this.translator.translate(copy, draft.sourceLocale, targets);
+    const textLayers = draft.layers?.filter((layer) => layer.kind !== 'image' && !layer.copyField && layer.text.trim()) ?? [];
+    const needsLegacyCopy = !draft.layers || draft.layers.some((layer) => layer.copyField);
+    if (!textLayers.length && !(needsLegacyCopy && copy?.title && copy.buttonText)) {
+      throw new BadRequestException(draft.layers ? 'Enter layer text in the source language' : 'Enter a headline and button text in the source language');
+    }
+    const [translations, translatedLayers] = await Promise.all([
+      needsLegacyCopy && copy?.title && copy.buttonText ? this.translator.translate(copy, draft.sourceLocale, targets) : {},
+      textLayers.length ? this.translator.translateLayers(textLayers.map((layer) => layer.text), draft.sourceLocale, targets) : null,
+    ]);
+    const layerTranslations = new Map(textLayers.map((layer, index) => [
+      layer.id, Object.fromEntries(targets.map((target) => [target, translatedLayers?.[target][index]])),
+    ]));
     return this.writes.run(async () => {
       const latest = await this.banners.findOneBy({ id });
       if (!latest) throw new NotFoundException('Banner not found');
@@ -68,6 +77,12 @@ export class StudioBannersController {
         throw new ConflictException('The draft changed during translation. Try again with the latest draft.');
       }
       latest.draft.translations = { ...latest.draft.translations, ...translations };
+      if (latest.draft.layers && translatedLayers) {
+        latest.draft.layers = latest.draft.layers.map((layer) => {
+          const localizedText = layerTranslations.get(layer.id);
+          return localizedText ? { ...layer, localizedText: { ...layer.localizedText, ...localizedText } } : layer;
+        });
+      }
       await this.banners.update(id, { draft: latest.draft });
       return latest;
     });
@@ -92,14 +107,27 @@ export class StudioBannersController {
       const product = await manager.findOneBy(Product, { id: input.targetProductId });
       if (!product) throw new BadRequestException('Choose an existing product');
       const { draft, format, targetProductId } = input;
-      const assetIds = [...new Set([draft.logoId, draft.imageId].filter((asset): asset is string => asset !== null))];
+      const assetIds = [...new Set([draft.logoId, draft.imageId, ...(draft.layers ?? []).map((layer) => layer.assetId)].filter((asset): asset is string => asset !== null))];
       if (assetIds.length && await manager.countBy(Asset, { id: In(assetIds) }) !== assetIds.length) {
         throw new BadRequestException('An image is no longer available');
       }
       draft.destinationUrl ||= product.url;
       if (publish) {
         const copy = draft.translations[draft.sourceLocale];
-        if (draft.template === 'image-only') {
+        if (draft.layers) {
+          if (!draft.layers.length) throw new BadRequestException('Add at least one layer');
+          for (const layer of draft.layers) {
+            if (layer.kind === 'image' && (!layer.assetId || (layer.href && !layer.alt))) {
+              throw new BadRequestException('Choose an image for every image layer and describe linked images');
+            }
+            if (layer.kind === 'button' && (!layer.href || !layerText(layer, copy).trim())) {
+              throw new BadRequestException('Set a label and URL for every button');
+            }
+            if (layer.kind === 'text' && layer.href && !layerText(layer, copy).trim()) {
+              throw new BadRequestException('Enter text for linked text layers');
+            }
+          }
+        } else if (draft.template === 'image-only') {
           if (!draft.imageId || !draft.imageAlt) throw new BadRequestException('Choose an image and enter its description');
         } else {
           if (!copy?.title || !copy.buttonText) throw new BadRequestException('Enter a headline and button text in the source language');

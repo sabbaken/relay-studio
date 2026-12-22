@@ -2,7 +2,7 @@ import { BadRequestException, Body, Controller, Get, Header, HttpCode, Post, Que
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { Asset } from '../assets/entities/asset.entity';
-import { bannerFormats, type BannerFormat, type BannerResponse, type SupportedLocale } from '@relay/contracts';
+import { bannerFormats, localizeLayers, supportedLocales, type BannerFormat, type BannerResponse } from '@relay/contracts';
 import { BannerDelivery } from './banner-delivery.service';
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -46,11 +46,14 @@ export class BannersController {
     if (!banner || !published) return { banner: null };
 
     const requestedLocale = typeof locale === 'string' ? locale.toLowerCase() : '';
-    const locales = [requestedLocale, requestedLocale.split('-')[0], published.sourceLocale] as SupportedLocale[];
-    const selectedLocale = locales.find((candidate) => Object.hasOwn(published.translations, candidate)) ?? published.sourceLocale;
-    const { sourceLocale, translations, imageId, logoId, ...design } = published;
+    const localeCandidate = supportedLocales.find(({ code }) => code === requestedLocale.split('-')[0])?.code;
+    const selectedLocale = localeCandidate && (
+      Object.hasOwn(published.translations, localeCandidate) ||
+      published.layers?.some((layer) => !!layer.localizedText?.[localeCandidate])
+    ) ? localeCandidate : published.sourceLocale;
+    const { sourceLocale, translations, imageId, logoId, layers, ...design } = published;
     const origin = process.env.RELAY_PUBLIC_ORIGIN?.replace(/\/$/, '') || `${request.protocol}://${request.get('host')}`;
-    const ids = [imageId, logoId].filter((id): id is string => id !== null);
+    const ids = [imageId, logoId, ...(layers ?? []).map((layer) => layer.assetId)].filter((id): id is string => id !== null);
     const assets = ids.length ? await this.assets.find({
       select: { id: true, revision: true },
       where: { id: In(ids) },
@@ -67,7 +70,8 @@ export class BannersController {
         ...design,
         id: banner.id,
         locale: selectedLocale,
-        copy: design.template === 'image-only' ? null : translations[selectedLocale] ?? null,
+        copy: !layers && design.template === 'image-only' ? null : translations[selectedLocale] ?? null,
+        ...(layers && { layers: localizeLayers(published, selectedLocale), layerAssets: Object.fromEntries(assets.map(({ id }) => [id, mediaUrl(id)!])) }),
         imageUrl: mediaUrl(imageId),
         logoUrl: mediaUrl(logoId),
       },

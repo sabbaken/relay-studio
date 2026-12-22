@@ -13,10 +13,12 @@
     "@sabbaken/relay": "^0.1.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
+    "konva": "^10.14.0",
     "lucide-react": "^1.94.0",
     "radix-ui": "^1.9.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
+    "react-konva": "^19.3.2",
     "tailwind-merge": "^3.7.3",
     "tw-animate-css": "^1.5.0"
   },
