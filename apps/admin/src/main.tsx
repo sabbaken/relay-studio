@@ -7,7 +7,7 @@ import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarInset, Si
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './components/ui/table';
 import { DeleteIconAction, EditableTableRow, EmptyState, StudioHeader } from './components/studio-ui';
 import { Button } from './components/ui/button';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type DragEvent, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createBrowserRouter, Link, Navigate, matchRoutes, RouterProvider, useBlocker, useLocation, useNavigate, type Location } from 'react-router';
 import type { StudioAsset, StudioBanner, StudioDraft, StudioProduct } from '@relay/contracts';
@@ -166,6 +166,7 @@ function Studio({ token, signedOut }: { token: string; signedOut: () => void }) 
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
+  const [draggingImage, setDraggingImage] = useState(false);
   const imageUpload = useRef<HTMLInputElement>(null);
 
   async function api<T>(path: string, method?: string, body?: unknown) {
@@ -207,6 +208,7 @@ function Studio({ token, signedOut }: { token: string; signedOut: () => void }) 
     setProductForm(null);
     setAssetEditor(null);
     setError('');
+    setDraggingImage(false);
   }, [location.pathname]);
 
   async function upload(file: File) {
@@ -215,6 +217,17 @@ function Studio({ token, signedOut }: { token: string; signedOut: () => void }) 
     const asset = await api<StudioAsset>('assets', 'POST', data);
     setAssets((current) => [...current, asset].sort((a, b) => a.name.localeCompare(b.name)));
     return asset;
+  }
+
+  function uploadImage(file: File) {
+    void action(async () => { await upload(file); });
+  }
+
+  function handleFileDrag(event: DragEvent<HTMLDivElement>) {
+    if (!event.dataTransfer.types.includes('Files') ||
+      !(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return false;
+    event.preventDefault();
+    return true;
   }
 
   function openAsset(asset: StudioAsset, mode: 'edit' | 'replace' = 'edit') {
@@ -341,8 +354,31 @@ function Studio({ token, signedOut }: { token: string; signedOut: () => void }) 
     </SidebarProvider>;
   }
 
-  return <SidebarProvider>
+  return <SidebarProvider
+    onDragOver={page === 'Images' ? (event) => {
+      if (!handleFileDrag(event)) return;
+      const allowed = !busy && !loading;
+      event.dataTransfer.dropEffect = allowed ? 'copy' : 'none';
+      setDraggingImage(allowed);
+    } : undefined}
+    onDragLeave={page === 'Images' ? (event) => {
+      if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return;
+      setDraggingImage(false);
+    } : undefined}
+    onDrop={page === 'Images' ? (event) => {
+      setDraggingImage(false);
+      if (!handleFileDrag(event) || busy || loading) return;
+      const { files } = event.dataTransfer;
+      if (files.length === 1) uploadImage(files[0]);
+      else if (files.length > 1) setError('Drop one image at a time.');
+    } : undefined}>
     {sidebar}
+    {page === 'Images' && draggingImage && <div className="pointer-events-none fixed inset-0 z-40 grid place-items-center bg-background/85">
+      <div className="flex flex-col items-center gap-3 rounded-lg border-2 border-dashed border-ring bg-background px-10 py-8 shadow-sm">
+        <Upload className="size-6" aria-hidden="true" />
+        <p className="font-medium">Drop an image to upload</p>
+      </div>
+    </div>}
     <SidebarInset className="min-w-0">
         <StudioHeader title={page}>
           {!loading && page === 'Banners' && <Button size="sm" disabled={!products.length} onClick={() => void navigate(newBannerPath, { state: { fromBannerList: true } })}>
@@ -356,7 +392,7 @@ function Studio({ token, signedOut }: { token: string; signedOut: () => void }) 
             <input ref={imageUpload} type="file" hidden disabled={busy} accept={acceptedImages} onChange={(event) => {
               const file = event.currentTarget.files?.[0];
               event.currentTarget.value = '';
-              if (file) void action(async () => { await upload(file); });
+              if (file) uploadImage(file);
             }} />
           </>}
         </StudioHeader>
@@ -430,7 +466,7 @@ function Studio({ token, signedOut }: { token: string; signedOut: () => void }) 
                     </div>
                   </TableCell>
                 </EditableTableRow>)}</TableBody>
-              </Table></div> : <EmptyState icon={ImageIcon} title="No images uploaded" description="Upload an image to use in your banners." />}
+              </Table></div> : <EmptyState icon={ImageIcon} title="No images uploaded" description="Drop an image here or choose Upload image." />}
             </>}
           </>}
         </div>
