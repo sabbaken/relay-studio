@@ -18,12 +18,29 @@ export type BannerTemplate = (typeof bannerTemplates)[number];
 
 export const supportedLocales = [
   { code: 'en', name: 'English' },
-  { code: 'pl', name: 'Polski' },
   { code: 'de', name: 'Deutsch' },
   { code: 'es', name: 'Español' },
+  { code: 'fil', name: 'Filipino' },
   { code: 'fr', name: 'Français' },
+  { code: 'id', name: 'Bahasa Indonesia' },
+  { code: 'it', name: 'Italiano' },
+  { code: 'ms', name: 'Bahasa Melayu' },
+  { code: 'no', name: 'Norsk' },
+  { code: 'pl', name: 'Polski' },
+  { code: 'pt', name: 'Português' },
+  { code: 'ro', name: 'Română' },
+  { code: 'fi', name: 'Suomi' },
+  { code: 'sv', name: 'Svenska' },
+  { code: 'vi', name: 'Tiếng Việt' },
+  { code: 'tr', name: 'Türkçe' },
   { code: 'ru', name: 'Русский' },
   { code: 'uk', name: 'Українська' },
+  { code: 'hi', name: 'हिन्दी' },
+  { code: 'bn', name: 'বাংলা' },
+  { code: 'th', name: 'ไทย' },
+  { code: 'ko', name: '한국어' },
+  { code: 'zh', name: '中文' },
+  { code: 'ja', name: '日本語' },
 ] as const;
 export type SupportedLocale = (typeof supportedLocales)[number]['code'];
 

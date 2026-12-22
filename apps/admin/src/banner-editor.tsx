@@ -18,7 +18,10 @@ function sizeLabel(format: StudioDraft['format']) {
 }
 const formatNames = { square: 'Square', wide: 'Wide', strip: 'Strip' };
 const languageFlags: Record<SupportedLocale, string> = {
-  en: '🇬🇧', pl: '🇵🇱', de: '🇩🇪', es: '🇪🇸', fr: '🇫🇷', ru: '🇷🇺', uk: '🇺🇦',
+  en: '🇬🇧', de: '🇩🇪', es: '🇪🇸', fil: '🇵🇭', fr: '🇫🇷', id: '🇮🇩',
+  it: '🇮🇹', ms: '🇲🇾', no: '🇳🇴', pl: '🇵🇱', pt: '🇵🇹', ro: '🇷🇴',
+  fi: '🇫🇮', sv: '🇸🇪', vi: '🇻🇳', tr: '🇹🇷', ru: '🇷🇺', uk: '🇺🇦',
+  hi: '🇮🇳', bn: '🇧🇩', th: '🇹🇭', ko: '🇰🇷', zh: '🇨🇳', ja: '🇯🇵',
 };
 const languageOptions = supportedLocales.map(({ code, name }) => ({
   value: code, label: name, icon: languageFlags[code],
