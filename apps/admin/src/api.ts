@@ -9,7 +9,7 @@ export class ApiError extends Error {
 }
 
 export function mediaUrl(id: string, revision?: string | null) {
-  return `${apiUrl}/media/${encodeURIComponent(id)}${revision ? `?v=${encodeURIComponent(revision)}` : ''}`;
+  return `${apiUrl}/media/${encodeURIComponent(id)}?v=${encodeURIComponent(revision ?? id)}`;
 }
 
 export async function request<T>(path: string, token: string, method = 'GET', body?: unknown): Promise<T> {

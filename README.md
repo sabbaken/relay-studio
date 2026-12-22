@@ -52,6 +52,8 @@ Studio uses `http://localhost:3000` during development and `https://relay.double
 
 Studio saves uploaded PNG, JPEG, WebP and GIF images up to 10 MB in the `media` subdirectory of `RELAY_DATA_DIR`. Keep that directory and the SQLite database on the same persistent volume. Asset URLs serve uploaded files directly to product clients. Saving a draft leaves the public snapshot available until the next publication.
 
+Browsers can reuse uploaded images from their HTTP cache for `RELAY_MEDIA_CACHE_MAX_AGE` seconds (default `2592000`, or 30 days). Set it to `0` to require a server check each time. Replacing an image changes its URL in Studio and in banner responses so browsers fetch the new version.
+
 Set `AI_GATEWAY_API_KEY` on the API server to enable translations. Vercel deployments can use `VERCEL_OIDC_TOKEN`. Set `RELAY_TRANSLATION_MODEL` to override the default Gateway model, `openai/gpt-5.4-mini`. Generate translations saves the draft and replaces its non-source language copy. Select a language to edit and preview its copy or regenerate that language individually. Publish to make the localized copy public.
 
 ## Releases

@@ -1,6 +1,6 @@
 import {
   BadRequestException, Body, Controller, Delete, Get, HttpCode, Logger, NotFoundException, Param, Patch, Post, Put, Res,
-  StreamableFile, UploadedFile, UseGuards, UseInterceptors, ConflictException,
+  StreamableFile, UploadedFile, UseGuards, UseInterceptors, ConflictException, Query,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -16,6 +16,11 @@ import { StudioWrites } from '../database/studio-writes.service';
 
 const mediaDir = join(dataDir, 'media');
 const imageUpload = FileInterceptor('file', { limits: { fileSize: 10 * 1024 * 1024 } });
+const defaultMediaCacheMaxAge = 2592000;
+const configuredMediaCacheMaxAge = Number(process.env.RELAY_MEDIA_CACHE_MAX_AGE?.trim() || defaultMediaCacheMaxAge);
+const mediaCacheMaxAge = Number.isSafeInteger(configuredMediaCacheMaxAge) && configuredMediaCacheMaxAge >= 0
+  ? configuredMediaCacheMaxAge
+  : defaultMediaCacheMaxAge;
 
 function storedPath(asset: Asset) {
   return join(mediaDir, asset.revision ?? asset.id);
@@ -134,16 +139,22 @@ export class AssetsController {
   }
 
   @Get('media/:id')
-  async media(@Param('id') id: string, @Res({ passthrough: true }) response: { setHeader(name: string, value: string): void }) {
-    const { handle, mimeType } = await this.writes.run(async () => {
+  async media(
+    @Param('id') id: string,
+    @Query('v') version: unknown,
+    @Res({ passthrough: true }) response: { setHeader(name: string, value: string): void },
+  ) {
+    const { handle, mimeType, currentVersion } = await this.writes.run(async () => {
       const asset = await this.assets.findOneBy({ id });
       if (!asset) throw new NotFoundException('Image not found');
       // Open the file before a replacement can unlink this revision.
       const handle = await open(storedPath(asset), 'r');
-      return { handle, mimeType: asset.mimeType };
+      return { handle, mimeType: asset.mimeType, currentVersion: asset.revision ?? asset.id };
     });
     response.setHeader('X-Content-Type-Options', 'nosniff');
-    response.setHeader('Cache-Control', 'no-cache');
+    response.setHeader('Cache-Control', version === currentVersion && mediaCacheMaxAge > 0
+      ? `private, max-age=${mediaCacheMaxAge}`
+      : 'no-cache');
     return new StreamableFile(handle.createReadStream(), { type: mimeType });
   }
 }

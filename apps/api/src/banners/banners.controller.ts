@@ -68,9 +68,8 @@ export class BannersController {
     }) : [];
     const mediaUrl = (id: string | null) => {
       if (!id) return null;
-      const revision = assets.find((asset) => asset.id === id)?.revision;
-      const version = revision ? `?v=${encodeURIComponent(revision)}` : '';
-      return `${origin}/media/${encodeURIComponent(id)}${version}`;
+      const version = assets.find((asset) => asset.id === id)?.revision ?? id;
+      return `${origin}/media/${encodeURIComponent(id)}?v=${encodeURIComponent(version)}`;
     };
     return {
       ...(deliveryId && { deliveryId }),

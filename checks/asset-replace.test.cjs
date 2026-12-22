@@ -10,6 +10,7 @@ test('replacing a logo keeps the asset identity and updates an already published
   const dataDir = mkdtempSync(join(tmpdir(), 'relay-assets-'));
   process.env.RELAY_DATA_DIR = dataDir;
   process.env.RELAY_STUDIO_PASSWORD = 'integration-test';
+  process.env.RELAY_MEDIA_CACHE_MAX_AGE = '3600';
   delete process.env.RELAY_STUDIO_PASSWORD_HASH;
   let app;
   try {
@@ -67,6 +68,13 @@ test('replacing a logo keeps the asset identity and updates an already published
     const delivery = async () => (await (await fetch(origin + '/v1/banners?productId=product-a&format=wide')).json()).banner;
     const before = await delivery();
     assert.equal(new URL(before.logoUrl).pathname, `/media/${asset.id}`);
+    assert.equal(new URL(before.logoUrl).searchParams.get('v'), asset.id);
+    const original = await fetch(before.logoUrl);
+    assert.equal(original.headers.get('cache-control'), 'private, max-age=3600');
+    assert.deepEqual(Buffer.from(await original.arrayBuffer()), png);
+    const unversioned = await fetch(new URL(`/media/${asset.id}`, origin));
+    assert.equal(unversioned.headers.get('cache-control'), 'no-cache');
+    await unversioned.arrayBuffer();
     const invalid = await studio(`assets/${asset.id}`, 'PUT', image('bad.png', 'invalid', 'image/png'));
     assert.equal(invalid.status, 400);
     assert.deepEqual(Buffer.from(await (await fetch(before.logoUrl)).arrayBuffer()), png);
@@ -97,6 +105,7 @@ test('replacing a logo keeps the asset identity and updates an already published
     assert.equal(JSON.stringify(after).includes(asset.name), false);
     for (const url of [before.logoUrl, after.logoUrl]) {
       const media = await fetch(url);
+      assert.equal(media.headers.get('cache-control'), url === after.logoUrl ? 'private, max-age=3600' : 'no-cache');
       assert.equal(media.headers.get('content-type'), 'image/gif');
       assert.deepEqual(Buffer.from(await media.arrayBuffer()), gif);
     }
