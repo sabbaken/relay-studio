@@ -150,6 +150,51 @@ test('seeded public banner, locale fallback and platform components', async (t) 
     global.fetch = realFetch;
     await act(async () => nativeView.unmount());
 
+    for (const [platform, storage, buttonType, action] of [
+      [web, browserStorage, 'button', 'onClick'],
+      [native, nativeStorage, 'Pressable', 'onPress'],
+    ]) {
+      const dismissalProps = { ...props, dismissal: { hours: 1, label: 'Zamknij reklamę' } };
+      const findClose = (renderer) => renderer.root.findAllByType(buttonType).find(({ props }) =>
+        (props['aria-label'] ?? props.accessibilityLabel) === dismissalProps.dismissal.label);
+      const view = await renderBanner(platform.RelayBanner, dismissalProps);
+      const before = Date.now();
+      await act(async () => findClose(view).props[action]());
+      assert.equal(view.toJSON(), null);
+      const key = [...storage.keys()].find((key) => key.startsWith('relay.dismissedUntil:'));
+      const until = Number(storage.get(key));
+      assert.ok(until >= before + 3_600_000 && until <= Date.now() + 3_600_000);
+      await act(async () => view.unmount());
+
+      const reopened = await renderBanner(platform.RelayBanner, dismissalProps);
+      assert.equal(reopened.toJSON(), null);
+      await act(async () => reopened.unmount());
+
+      storage.set(key, String(before - 1));
+      const expired = await renderBanner(platform.RelayBanner, dismissalProps);
+      assert.ok(findClose(expired));
+      await act(async () => expired.unmount());
+    }
+
+    const defaultRequests = [];
+    global.fetch = async (url) => {
+      defaultRequests.push(new URL(url));
+      return Response.json({ banner: null });
+    };
+    try {
+      for (const { RelayBanner } of [web, native]) {
+        const view = await renderBanner(RelayBanner, { ...props, apiUrl: undefined });
+        assert.equal(view.toJSON(), null);
+        await act(async () => view.unmount());
+      }
+    } finally {
+      global.fetch = realFetch;
+    }
+    assert.deepEqual(defaultRequests.map(({ origin, pathname }) => origin + pathname), [
+      'https://relay.doublesubs.com/v1/banners',
+      'https://relay.doublesubs.com/v1/banners',
+    ]);
+
     assert.match(nativeStorage.get('relay.clientId'), /^[0-9a-f-]{36}$/);
 
     const data = app.get(DataSource);

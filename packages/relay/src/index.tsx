@@ -3,8 +3,12 @@ import { useEffect, useRef, type Ref } from 'react';
 import { v4 as randomUUID } from 'uuid';
 import { bannerAspectRatios, type PublishedBanner } from '../../contracts/src';
 import { clientIdKey, useBanner, type RelayBannerRequest, type TrackBannerEvent } from './use-banner';
+import { useBannerDismissal, type RelayBannerDismissal } from './use-banner-dismissal';
+
+export type { RelayBannerDismissal } from './use-banner-dismissal';
 
 export interface RelayBannerProps extends RelayBannerRequest {
+  dismissal?: RelayBannerDismissal;
   className?: string;
 }
 
@@ -102,7 +106,29 @@ function TrackedBanner({ track, ...props }: BannerViewProps & { track: TrackBann
   return <BannerLink {...props} element={(node) => { element.current = node; }} onClick={onClick} />;
 }
 
-export function RelayBanner({ className, ...request }: RelayBannerProps) {
+const dismissalStorage = {
+  read: async (key: string) => globalThis.localStorage.getItem(key),
+  write: async (key: string, value: string) => globalThis.localStorage.setItem(key, value),
+};
+
+export function RelayBanner({ className, dismissal, ...request }: RelayBannerProps) {
   const delivery = useBanner(request, getClientId);
-  return delivery ? <TrackedBanner key={delivery.deliveryId} {...delivery} className={className} /> : null;
+  const { hidden, dismiss } = useBannerDismissal(request, delivery?.banner.id, dismissal?.hours, dismissalStorage);
+  if (!delivery || hidden) return null;
+  const { banner } = delivery;
+  const content = <TrackedBanner key={delivery.deliveryId} {...delivery} className={dismiss ? undefined : className} />;
+  if (!dismiss) return content;
+  if (!banner.layers && banner.template === 'image-only' && !banner.imageUrl) return null;
+
+  const strip = banner.format === 'strip';
+  const size = strip ? 20 : 28;
+  return <div className={className} style={{ width: '100%', position: 'relative', isolation: 'isolate' }}>
+    {content}
+    <button type="button" aria-label={dismissal?.label ?? 'Close advertisement'} onClick={dismiss} style={{
+      position: 'absolute', top: strip ? 2 : 6, right: strip ? 4 : 6, zIndex: 1,
+      width: size, height: size, border: 0, borderRadius: '50%', padding: 0,
+      display: 'grid', placeItems: 'center', background: 'rgba(0,0,0,0.6)',
+      color: '#fff', font: `${strip ? 16 : 20}px/1 sans-serif`, cursor: 'pointer',
+    }}>×</button>
+  </div>;
 }

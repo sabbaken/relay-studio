@@ -5,8 +5,12 @@ import { v4 as randomUUID } from 'uuid';
 import { AppState, Image, Linking, Pressable, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
 import { bannerAspectRatios, bannerSizes, buttonContentLayout, layerText, type BannerLayer, type PublishedBanner } from '../../contracts/src';
 import { clientIdKey, useBanner, type RelayBannerRequest, type TrackBannerEvent } from './use-banner';
+import { useBannerDismissal, type RelayBannerDismissal } from './use-banner-dismissal';
+
+export type { RelayBannerDismissal } from './use-banner-dismissal';
 
 export interface RelayBannerProps extends RelayBannerRequest {
+  dismissal?: RelayBannerDismissal;
   style?: StyleProp<ViewStyle>;
   /** Pass the host's visibility when a placement is inside a clipped or obscured container. */
   visible?: boolean;
@@ -175,7 +179,32 @@ function TrackedBanner({ track, visible, ...props }: BannerViewProps & {
   return <BannerLink {...props} element={element} onClick={() => track('click')} />;
 }
 
-export function RelayBanner({ style, visible = true, ...request }: RelayBannerProps) {
+const dismissalStorage = {
+  read: (key: string) => AsyncStorage.getItem(key),
+  write: (key: string, value: string) => AsyncStorage.setItem(key, value),
+};
+
+export function RelayBanner({ style, visible = true, dismissal, ...request }: RelayBannerProps) {
   const delivery = useBanner(request, getClientId);
-  return delivery ? <TrackedBanner key={delivery.deliveryId} {...delivery} style={style} visible={visible} /> : null;
+  const { hidden, dismiss } = useBannerDismissal(request, delivery?.banner.id, dismissal?.hours, dismissalStorage);
+  if (!delivery || hidden) return null;
+  const { banner } = delivery;
+  const content = <TrackedBanner key={delivery.deliveryId} {...delivery} style={dismiss ? undefined : style} visible={visible} />;
+  if (!dismiss) return content;
+  if (!banner.layers && banner.template === 'image-only' && !banner.imageUrl) return null;
+
+  const strip = banner.format === 'strip';
+  const size = strip ? 20 : 28;
+  return <View style={[{ width: '100%', position: 'relative' }, style]}>
+    {content}
+    <Pressable accessibilityRole="button" accessibilityLabel={dismissal?.label ?? 'Close advertisement'}
+      onPress={dismiss} hitSlop={6} style={({ pressed }) => ({
+        position: 'absolute', top: strip ? 2 : 6, right: strip ? 4 : 6, zIndex: 1,
+        width: size, height: size, borderRadius: size / 2,
+        alignItems: 'center', justifyContent: 'center',
+        backgroundColor: pressed ? 'rgba(0,0,0,0.8)' : 'rgba(0,0,0,0.6)',
+      })}>
+      <Text style={{ color: '#fff', fontSize: strip ? 16 : 20, lineHeight: size, includeFontPadding: false }}>×</Text>
+    </Pressable>
+  </View>;
 }

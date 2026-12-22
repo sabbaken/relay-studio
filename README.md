@@ -8,14 +8,17 @@ The demo banner promotes `product-b`. To fetch its Polish copy, request `http://
 import { RelayBanner } from '@sabbaken/relay';
 
 <RelayBanner
-  apiUrl="https://relay.example.com"
   productId="product-a"
   locale="pl-PL"
   format="wide"
 />
 ```
 
+Relay defaults to `https://relay.doublesubs.com`. Pass `apiUrl` to use a different API base URL.
+
 React Web accepts a `className` on the root link. React Native accepts `style` and selects the native entry through the `react-native` export condition. Use `@sabbaken/relay/native` for setups that require an explicit native import. For native development, use an API address reachable from the simulator or device.
+
+Pass `dismissal={{ hours: 1 }}` to `RelayBanner` to show a close button in the banner's upper-right corner. Closing hides that banner for one hour, including after a page reload or app restart. Relay stores the expiration in browser local storage or React Native AsyncStorage and shows the banner again when the time expires. Use a positive number of hours (fractions are supported) and optionally pass a localized `label` for assistive technology. When dismissal is enabled, `className` or `style` applies to the container around the banner and its close button.
 
 Relay stores a randomly generated installation ID in browser local storage or React Native AsyncStorage. Native apps should install and link `@react-native-async-storage/async-storage` and `react-native-get-random-values` with their app's package manager and rebuild the native app. Pass the native `visible` prop when a parent container controls viewability, such as a clipped list or an obscured screen. Relay also checks the foreground state and viewport before recording an impression.
 

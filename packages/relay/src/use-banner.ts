@@ -4,10 +4,15 @@ import type { BannerEvent, BannerFormat, BannerResponse, PublishedBanner } from 
 export const clientIdKey = 'relay.clientId';
 
 export interface RelayBannerRequest {
-  apiUrl: string;
+  /** Base URL of the Relay API. Defaults to https://relay.doublesubs.com. */
+  apiUrl?: string;
   productId: string;
   locale: string;
   format: BannerFormat;
+}
+
+export function relayApiBaseUrl(apiUrl = 'https://relay.doublesubs.com') {
+  return apiUrl.replace(/\/+$/, '');
 }
 
 export type TrackBannerEvent = (event: BannerEvent) => void;
@@ -19,7 +24,7 @@ interface Delivery {
 }
 
 export function useBanner({ apiUrl, productId, locale, format }: RelayBannerRequest, getClientId: () => Promise<string>) {
-  const endpoint = `${apiUrl.replace(/\/+$/, '')}/v1/banners`;
+  const endpoint = `${relayApiBaseUrl(apiUrl)}/v1/banners`;
   const query = new URLSearchParams({ productId, locale, format }).toString();
   const url = `${endpoint}?${query}`;
   const [result, setResult] = useState<{ url: string; delivery: Delivery | null }>();
