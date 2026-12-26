@@ -125,7 +125,7 @@ repository URL and trusted publisher settings to match it.
 Import the GitHub repository in Vercel and set the project root to
 `apps/admin` and the production branch to `master`. Enable access to files
 outside the root directory so Vercel can install the root lockfile and build
-the required workspaces. Set the project Node.js version to 24.x. Set
+the required workspaces. Set the project Node.js version to 26.x. Set
 `VITE_RELAY_API_URL` to override the default API address for a deployment
 environment. The Git integration deploys Relay Studio on pushes using
 `apps/admin/vercel.json`. [Vercel monorepo settings](https://vercel.com/docs/monorepos).

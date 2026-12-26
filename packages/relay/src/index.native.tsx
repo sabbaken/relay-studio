@@ -1,6 +1,6 @@
 import 'react-native-get-random-values';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useEffect, useRef, useState, type Ref } from 'react';
+import { useEffect, useRef, useState, type ComponentRef, type Ref } from 'react';
 import { v4 as randomUUID } from 'uuid';
 import { AppState, Image, Linking, Pressable, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
 import { bannerAspectRatios, bannerSizes, buttonContentLayout, layerText, type BannerLayer, type PublishedBanner } from '../../contracts/src';
@@ -8,6 +8,8 @@ import { clientIdKey, useBanner, type RelayBannerRequest, type TrackBannerEvent 
 import { useBannerDismissal, type RelayBannerDismissal } from './use-banner-dismissal';
 
 export type { RelayBannerDismissal } from './use-banner-dismissal';
+
+type ViewElement = ComponentRef<typeof View>;
 
 export interface RelayBannerProps extends RelayBannerRequest {
   dismissal?: RelayBannerDismissal;
@@ -26,7 +28,7 @@ export function BannerView({ banner, style }: BannerViewProps) {
 }
 
 function BannerLayers({ banner, style, element, onClick }: BannerViewProps & {
-  element?: Ref<View>;
+  element?: Ref<ViewElement>;
   onClick?: () => void;
 }) {
   const [width, setWidth] = useState(0);
@@ -99,7 +101,7 @@ function NativeBannerLayer({ layer, banner, scale, width, onClick }: {
 }
 
 function BannerLink({ banner, style, element, onClick }: BannerViewProps & {
-  element?: Ref<View>;
+  element?: Ref<ViewElement>;
   onClick?: () => void;
 }) {
   if (banner.layers) return <BannerLayers {...{ banner, style, element, onClick }} />;
@@ -163,7 +165,7 @@ function TrackedBanner({ track, visible, ...props }: BannerViewProps & {
   track: TrackBannerEvent;
   visible: boolean;
 }) {
-  const element = useRef<View>(null);
+  const element = useRef<ViewElement>(null);
   const { width, height } = useWindowDimensions();
   useEffect(() => {
     if (!visible || !element.current) return;

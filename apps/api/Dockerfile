@@ -1,4 +1,4 @@
-FROM node:24-bookworm-slim AS dependencies
+FROM node:26-bookworm-slim AS dependencies
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends python3 make g++ \
     && rm -rf /var/lib/apt/lists/*
@@ -19,7 +19,7 @@ RUN pnpm --filter @relay/contracts build && pnpm --filter @relay/api build
 FROM dependencies AS production-dependencies
 RUN pnpm install --frozen-lockfile --prod --filter @relay/api...
 
-FROM node:24-bookworm-slim
+FROM node:26-bookworm-slim
 WORKDIR /app
 ENV NODE_ENV=production RELAY_DATA_DIR=/data PORT=3000
 COPY --from=production-dependencies /app/node_modules ./node_modules
