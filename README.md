@@ -1,6 +1,6 @@
 # Product Relay
 
-Install with `npm ci`, then run `npm run build`, `npm run seed`, and `npm run dev`. The API listens on port 3000 by default. `PORT`, `HOST`, and `RELAY_DATA_DIR` configure the listener and data directory. TypeORM runs pending migrations when the API starts. The seed can run again without overwriting existing records.
+Install with `pnpm install --frozen-lockfile`, then run `pnpm build`, `pnpm seed`, and `pnpm dev`. The API listens on port 3000 by default. `PORT`, `HOST`, and `RELAY_DATA_DIR` configure the listener and data directory. TypeORM runs pending migrations when the API starts. The seed can run again without overwriting existing records.
 
 The demo banner promotes `product-b`. To fetch its Polish copy, request `http://localhost:3000/v1/banners?productId=product-a&locale=pl-PL&format=wide`. The same request with `productId=product-b` returns an empty placement.
 
@@ -42,13 +42,13 @@ Pass `userId={account.id}` to `RelayBanner` on web and React Native to count a s
 
 For anonymous viewers, Relay stores a randomly generated installation ID in browser local storage or React Native AsyncStorage. Native apps should install and link `@react-native-async-storage/async-storage` and `react-native-get-random-values` with their app's package manager and rebuild the native app. Pass the native `visible` prop when a parent container controls viewability, such as a clipped list or an obscured screen. Relay also checks the foreground state and viewport before recording an impression.
 
-`npm test` checks the real API against a temporary SQLite database and renders both component entry points with React's test renderer. The native test substitutes host components and records calls to `Linking`.
+`pnpm test` checks the real API against a temporary SQLite database and renders both component entry points with React's test renderer. The native test substitutes host components and records calls to `Linking`.
 
 ## Relay Studio
 
 The banner list shows **Impressions** for all recorded views and **Unique impressions** for distinct viewer IDs per banner. For example, 20 views by the same signed-in user count as 20 impressions and one unique impression. Anonymous views count by installation. The migration includes viewers from the rotation history available at upgrade time.
 
-Studio uses `http://localhost:3000` during development and `https://relay.doublesubs.com` in production builds. Set `VITE_RELAY_API_URL` if the API runs at a different address. To sign in locally, set `RELAY_STUDIO_PASSWORD_HASH` in `apps/api/.env` using the format `scrypt:<32 hex salt characters>:<64 hex key characters>` (N=131072, r=8, p=1). Run `npm run dev`, then enter the original password at `http://localhost:5173`. Studio sessions expire after eight hours or when the API restarts.
+Studio uses `http://localhost:3000` during development and `https://relay.doublesubs.com` in production builds. Set `VITE_RELAY_API_URL` if the API runs at a different address. To sign in locally, set `RELAY_STUDIO_PASSWORD_HASH` in `apps/api/.env` using the format `scrypt:<32 hex salt characters>:<64 hex key characters>` (N=131072, r=8, p=1). Run `pnpm dev`, then enter the original password at `http://localhost:5173`. Studio sessions expire after eight hours or when the API restarts.
 
 Studio saves uploaded PNG, JPEG, WebP and GIF images up to 10 MB in the `media` subdirectory of `RELAY_DATA_DIR`. Keep that directory and the SQLite database on the same persistent volume. Asset URLs serve uploaded files directly to product clients. Saving a draft leaves the public snapshot available until the next publication.
 
@@ -114,8 +114,8 @@ Configure the [npm trusted publisher](https://docs.npmjs.com/trusted-publishers/
 for GitHub repository `sabbaken/relay-studio` and workflow filename
 `publish.yml`, with permission to publish directly. If the package has yet to
 be created, a scope owner can bootstrap it from a trusted local machine with
-`npm ci`, `npm test`, `npm pack --dry-run --workspace packages/relay`, and
-`npm publish --workspace packages/relay` with npm login and 2FA. Configure the
+`pnpm install --frozen-lockfile`, `pnpm test`, `pnpm --filter ./packages/relay pack --out relay.tgz`, and
+`npm publish ./relay.tgz` with npm login and 2FA. Configure the
 trusted publisher in the package settings for subsequent versions. If the GitHub
 repository is created under another owner or name, update the npm package
 repository URL and trusted publisher settings to match it.

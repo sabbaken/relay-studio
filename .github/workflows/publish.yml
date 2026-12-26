@@ -20,6 +20,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
@@ -43,19 +44,16 @@ jobs:
             throw new Error(`Unexpected npm response for ${name}@${version} (HTTP ${response.status})`);
           }
           JS
-      - name: Use the workspace npm version
-        if: steps.release.outputs.publish == 'true'
-        run: npm install --global "npm@$(node -p "require('./package.json').packageManager.split('@')[1]")"
       - name: Install, build and test
         if: steps.release.outputs.publish == 'true'
         run: |
-          npm ci
-          npm test
+          pnpm install --frozen-lockfile
+          pnpm test
       - name: Verify the packed package outside the workspace
         if: steps.release.outputs.publish == 'true'
         run: |
-          npm pack --dry-run --workspace packages/relay
+          pnpm --filter ./packages/relay pack --out "$RUNNER_TEMP/relay.tgz"
           .github/scripts/smoke-package.sh
       - name: Publish with npm Trusted Publishing
         if: steps.release.outputs.publish == 'true'
-        run: npm publish --workspace packages/relay
+        run: npm publish "$RUNNER_TEMP/relay.tgz"

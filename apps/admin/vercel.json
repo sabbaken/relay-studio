@@ -1,8 +1,8 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "vite",
-  "installCommand": "cd ../.. && npm ci",
-  "buildCommand": "cd ../.. && npm exec -- turbo run build --filter=@relay/admin",
+  "installCommand": "cd ../.. && pnpm install --frozen-lockfile",
+  "buildCommand": "cd ../.. && pnpm exec turbo run build --filter=@relay/admin",
   "outputDirectory": "dist",
   "rewrites": [
     { "source": "/banners", "destination": "/index.html" },
