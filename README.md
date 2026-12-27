@@ -1,8 +1,8 @@
 # Product Relay
 
-Install with `pnpm install --frozen-lockfile`, then run `pnpm build`, `pnpm seed`, and `pnpm dev`. The API listens on port 3000 by default. `PORT`, `HOST`, and `RELAY_DATA_DIR` configure the listener and data directory. TypeORM runs pending migrations when the API starts. The seed can run again without overwriting existing records.
+Run `npm install --global pnpm@latest-12` to get the current pnpm 12 release before working on the project. Install dependencies with `pnpm install --frozen-lockfile`, then run `pnpm build`, `pnpm seed`, and `pnpm dev`. The API listens on port 30087 by default. `PORT`, `HOST`, and `RELAY_DATA_DIR` configure the listener and data directory. TypeORM runs pending migrations when the API starts. The seed can run again without overwriting existing records.
 
-The demo banner promotes `product-b`. To fetch its Polish copy, request `http://localhost:3000/v1/banners?productId=product-a&locale=pl-PL&format=wide`. The same request with `productId=product-b` returns an empty placement.
+The demo banner promotes `product-b`. To fetch its Polish copy, request `http://localhost:30087/v1/banners?productId=product-a&locale=pl-PL&format=wide`. The same request with `productId=product-b` returns an empty placement.
 
 ```tsx
 import { RelayBanner } from '@sabbaken/relay';
@@ -48,7 +48,7 @@ For anonymous viewers, Relay stores a randomly generated installation ID in brow
 
 The banner list shows **Impressions** for all recorded views and **Unique impressions** for distinct viewer IDs per banner. For example, 20 views by the same signed-in user count as 20 impressions and one unique impression. Anonymous views count by installation. The migration includes viewers from the rotation history available at upgrade time.
 
-Studio uses `http://localhost:3000` during development and `https://relay.doublesubs.com` in production builds. Set `VITE_RELAY_API_URL` if the API runs at a different address. To sign in locally, set `RELAY_STUDIO_PASSWORD_HASH` in `apps/api/.env` using the format `scrypt:<32 hex salt characters>:<64 hex key characters>` (N=131072, r=8, p=1). Run `pnpm dev`, then enter the original password at `http://localhost:5173`. Studio sessions expire after eight hours or when the API restarts.
+Studio uses `http://localhost:30087` during development and `https://relay.doublesubs.com` in production builds. Set `VITE_RELAY_API_URL` if the API runs at a different address. To sign in locally, set `RELAY_STUDIO_PASSWORD_HASH` in `apps/api/.env` using the format `scrypt:<32 hex salt characters>:<64 hex key characters>` (N=131072, r=8, p=1). Run `pnpm dev`, then enter the original password at `http://localhost:5173`. Studio sessions expire after eight hours or when the API restarts.
 
 Studio saves uploaded PNG, JPEG, WebP and GIF images up to 10 MB in the `media` subdirectory of `RELAY_DATA_DIR`. Keep that directory and the SQLite database on the same persistent volume. Asset URLs serve uploaded files directly to product clients. Saving a draft leaves the public snapshot available until the next publication.
 
