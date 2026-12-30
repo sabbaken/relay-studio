@@ -1,5 +1,5 @@
 {
   "extends": "../../tsconfig.base.json",
-  "compilerOptions": { "rootDir": "..", "outDir": "dist" },
+  "compilerOptions": { "module": "Node20", "rootDir": "..", "outDir": "dist" },
   "include": ["src"]
 }

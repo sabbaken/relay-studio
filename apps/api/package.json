@@ -12,7 +12,7 @@
     "@nestjs/throttler": "^6.8.0",
     "@nestjs/typeorm": "^12.0.4",
     "@relay/contracts": "workspace:^",
-    "ai": "^7.1.20",
+    "ai": "^7.1.21",
     "better-sqlite3": "^13.2.0",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
